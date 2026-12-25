@@ -172,9 +172,12 @@
   input[type="search"]::-webkit-search-cancel-button { display: none; }
 
   .skeleton { border-radius: var(--radius-control); background: color-mix(in oklab, var(--ink) 9%, transparent); animation: breathe 1.6s ease-in-out infinite; }
+  /* Só esmaece se a espera passar de meio segundo: num aparelho rápido, o botão nem pisca. */
+  .waking { animation: hold 150ms 500ms backwards; }
 }
 
 @keyframes breathe { 50% { opacity: 0.45; } }
+@keyframes hold { from { opacity: 1; } }
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes settle { from { opacity: 0; transform: translateY(8px) scale(0.985); } }

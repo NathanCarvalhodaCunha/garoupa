@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ComponentProps, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { PASSWORD_MIN, passwordProblem } from "@/domain/password";
 import { EyeIcon, EyeSlashIcon } from "../icons";
 import { Button, Field, FormError, IconButton, Input } from "../ui/controls";
@@ -17,6 +17,17 @@ export function PasswordInput(props: ComponentProps<"input">) {
       </IconButton>
     </span>
   );
+}
+
+const never = () => () => {};
+
+/**
+ * Botão de enviar. Num celular lento a tela aparece segundos antes de responder, e um toque nesse meio-tempo
+ * recarregaria a página e apagaria o que a pessoa digitou. Até lá, o botão espera.
+ */
+function Submit({ pending, children }: { pending: boolean; children: ReactNode }) {
+  const ready = useSyncExternalStore(never, () => true, () => false);
+  return <Button type="submit" pending={pending} disabled={!ready} className={ready ? "w-full" : "waking w-full"}>{children}</Button>;
 }
 
 /** Junta o que todo formulário de acesso faz: enviar, travar o botão e mostrar o erro. */
@@ -46,7 +57,7 @@ export function SignInForm({ next, canSignUp }: { next: string; canSignUp: boole
       <Field label="E-mail">{(p) => <Input {...p} name="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" required autoFocus />}</Field>
       <Field label="Senha">{(p) => <PasswordInput {...p} name="password" autoComplete="current-password" required />}</Field>
       <FormError>{error?.message}</FormError>
-      <Button type="submit" pending={pending} className="w-full">{pending ? "Entrando…" : "Entrar"}</Button>
+      <Submit pending={pending}>{pending ? "Entrando…" : "Entrar"}</Submit>
       <p className="flex flex-wrap justify-between gap-2 text-sm text-ink-2">
         {canSignUp && <span>Primeira vez aqui? <Link className="link" href="/cadastrar">Criar conta</Link></span>}
         <Link className="link" href="/esqueci-senha">Esqueci a senha</Link>
@@ -56,12 +67,15 @@ export function SignInForm({ next, canSignUp }: { next: string; canSignUp: boole
 }
 
 export function SignUpForm() {
+  // Os campos ficam sem "value" de propósito: com ele, o React apagaria o que foi digitado antes de a página responder.
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
   const [touched, setTouched] = useState(false);
   const problem = touched ? passwordProblem(password, email) : null;
   const { pending, error, onSubmit } = useAccess(
     async (data) => {
+      setEmail(data.email);
+      setPassword(data.password);
       setTouched(true);
       const weak = passwordProblem(data.password, data.email);
       if (weak) return { ok: false, error: weak, code: "WEAK_PASSWORD" };
@@ -73,13 +87,13 @@ export function SignUpForm() {
     <form onSubmit={onSubmit} className="space-y-4" method="post">
       <Field label="Seu nome">{(p) => <Input {...p} name="name" autoComplete="name" required minLength={2} maxLength={80} autoFocus />}</Field>
       <Field label="E-mail" hint="Só serve para entrar. Nada de propaganda.">
-        {(p) => <Input {...p} name="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} />}
+        {(p) => <Input {...p} name="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" required onChange={(e) => setEmail(e.target.value)} />}
       </Field>
       <Field label="Senha" error={problem} hint={`Pelo menos ${PASSWORD_MIN} caracteres. Uma frase curta é fácil de lembrar e difícil de adivinhar.`}>
-        {(p) => <PasswordInput {...p} name="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} onBlur={() => password && setTouched(true)} />}
+        {(p) => <PasswordInput {...p} name="password" autoComplete="new-password" required onChange={(e) => setPassword(e.target.value)} onBlur={() => password && setTouched(true)} />}
       </Field>
       {error?.code !== "WEAK_PASSWORD" && <FormError>{error?.message}</FormError>}
-      <Button type="submit" pending={pending} className="w-full">{pending ? "Criando sua conta…" : "Criar conta"}</Button>
+      <Submit pending={pending}>{pending ? "Criando sua conta…" : "Criar conta"}</Submit>
       <p className="text-sm text-ink-2">Já tem conta? <Link className="link" href="/entrar">Entrar</Link></p>
     </form>
   );
@@ -93,7 +107,7 @@ export function ForgotForm() {
     <form onSubmit={onSubmit} className="space-y-4" method="post">
       <Field label="E-mail da conta">{(p) => <Input {...p} name="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" required autoFocus />}</Field>
       <FormError>{error?.message}</FormError>
-      <Button type="submit" pending={pending} className="w-full">{pending ? "Enviando…" : "Enviar link"}</Button>
+      <Submit pending={pending}>{pending ? "Enviando…" : "Enviar link"}</Submit>
     </form>
   );
 }
@@ -104,6 +118,7 @@ export function ResetForm({ token }: { token: string }) {
   const problem = touched ? passwordProblem(password) : null;
   const { pending, error, onSubmit } = useAccess(
     async (data) => {
+      setPassword(data.password);
       setTouched(true);
       const weak = passwordProblem(data.password);
       return weak ? { ok: false, error: weak, code: "WEAK_PASSWORD" } : authCall("/reset-password", { newPassword: data.password, token });
@@ -113,10 +128,10 @@ export function ResetForm({ token }: { token: string }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4" method="post">
       <Field label="Nova senha" error={problem} hint={`Pelo menos ${PASSWORD_MIN} caracteres. Os outros aparelhos serão desconectados.`}>
-        {(p) => <PasswordInput {...p} name="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} onBlur={() => password && setTouched(true)} />}
+        {(p) => <PasswordInput {...p} name="password" autoComplete="new-password" required onChange={(e) => setPassword(e.target.value)} onBlur={() => password && setTouched(true)} />}
       </Field>
       {error?.code !== "WEAK_PASSWORD" && <FormError>{error?.message}</FormError>}
-      <Button type="submit" pending={pending} className="w-full">{pending ? "Salvando…" : "Salvar nova senha"}</Button>
+      <Submit pending={pending}>{pending ? "Salvando…" : "Salvar nova senha"}</Submit>
     </form>
   );
 }
