@@ -76,7 +76,7 @@ npm run senha -- voce@exemplo.com
 ```
 
 - **Docker:** `docker compose exec app node senha.cjs voce@exemplo.com`
-- **Vercel:** rode `npm run senha` no seu computador, com um `.env` que tenha os mesmos `DATABASE_URL` e `BETTER_AUTH_SECRET` do projeto, e `APP_URL` com o endereço do site.
+- **Vercel:** rode `npm run senha` no seu computador, com um `.env` que tenha o `DATABASE_URL` do projeto, `APP_URL` com o endereço do site e qualquer `BETTER_AUTH_SECRET` de 32 caracteres ou mais (não precisa ser o do site). Apague esse `.env` ao terminar, para o `npm run dev` não usar o banco do site.
 
 O link vale por 1 hora e uma vez só.
 
