@@ -80,6 +80,21 @@ npm run senha -- voce@exemplo.com
 
 O link vale por 1 hora e uma vez só.
 
+### Enviar o link pelo Gmail
+
+1. Escolha a conta que vai enviar. Quem recebe vê o endereço dela, então vale criar uma só para isso.
+2. Nessa conta, ligue a [verificação em duas etapas](https://support.google.com/accounts/answer/185839?hl=pt-BR) e crie uma [senha de app](https://myaccount.google.com/apppasswords). São 16 letras, que só aparecem uma vez.
+3. Defina as duas variáveis, trocando `conta` e `senhadeapp`. O `%40` faz o papel do `@`, e a senha de app vai sem espaços:
+
+   ```
+   SMTP_URL=smtps://conta%40gmail.com:senhadeapp@smtp.gmail.com:465
+   EMAIL_FROM=Garoupa <conta@gmail.com>
+   ```
+
+4. Reinicie o Garoupa. Na Vercel, faça o deploy de novo.
+
+Se o e-mail não chegar, procure "O e-mail não foi enviado" no registro do servidor: o motivo está ali. Ao trocar a senha da conta do Google, as senhas de app deixam de valer. Crie outra e atualize `SMTP_URL`.
+
 ## Atualizar
 
 As tabelas se atualizam sozinhas quando o sistema inicia. Faça uma cópia de segurança antes.
