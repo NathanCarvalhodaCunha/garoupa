@@ -80,8 +80,13 @@ export async function loadRates(
   let updated = true;
   if (Date.now() >= retryAfter) {
     const results = await Promise.allSettled(wanted.map(([series, since]) => refresh(db, series, since, today, fetcher)));
-    updated = results.every((r) => r.status === "fulfilled");
-    if (!updated) retryAfter = Date.now() + 60_000;
+    const failure = results.find((r) => r.status === "rejected");
+    if (failure) {
+      // A tela segue com as taxas guardadas. Sem este registro, ninguém saberia por que elas pararam.
+      console.error("As taxas do Banco Central não foram atualizadas:", failure.reason);
+      updated = false;
+      retryAfter = Date.now() + 60_000;
+    }
   } else updated = false;
 
   const rates: RateTable = {};

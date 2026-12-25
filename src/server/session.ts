@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -11,7 +12,9 @@ import { registerDue } from "./services/ledger";
 import { getPreferences } from "./services/preferences";
 
 export const getSession = cache(async () => {
-  // Os cabeçalhos vêm antes: ao gerar o site não há visita, e a espera termina aqui, sem abrir o banco.
+  // O Next monta um rascunho da tela ao gerar o site e ao pré-carregar um link, e o interrompe no meio. Ele para
+  // aqui, antes do banco: seguindo adiante, repetiria as consultas e deixaria buscas pela metade.
+  await io();
   const request = await headers();
   return (await getAuth()).api.getSession({ headers: request });
 });

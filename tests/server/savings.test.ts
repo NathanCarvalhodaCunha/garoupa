@@ -86,11 +86,15 @@ describe("taxas do Banco Central", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it("sem internet, a tela continua funcionando e avisa", async () => {
+  it("sem internet, a tela continua funcionando, avisa e registra o motivo", async () => {
     const db = await testDb();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await loadRates(db, { savings: "2026-12-01" }, "2026-12-20", offline);
     expect(result.updated).toBe(false);
     expect(await currentCdi(db, "2026-12-20", offline)).toBeGreaterThan(5);
+    // Uma vez só: durante o minuto de espera, a segunda consulta nem tenta.
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Banco Central"), expect.any(Error));
+    log.mockRestore();
   });
 });
 
