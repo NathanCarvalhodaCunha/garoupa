@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { loadLedger, loadMonth, priceChanges, registerDue } from "@/server/services/ledger";
+import {
+  createRecurring, deleteRecurring, listRecurring, setRecurringPaused, updateRecurring, type RecurringInput,
+} from "@/server/services/recurring";
+import {
+  confirmOccurrence, deleteTransaction, restoreTransactions, skipOccurrence, unconfirmOccurrence, unskipOccurrence,
+} from "@/server/services/transactions";
+import { newPerson } from "./helpers";
+
+/** O livro-caixa vem do mais novo para o mais antigo; aqui é mais fácil ler na ordem do tempo. */
+const inOrder = <T extends { date: string }>(entries: T[]) => [...entries].sort((a, b) => a.date.localeCompare(b.date));
+
+const rule = (walletId: string, changes: Partial<RecurringInput> = {}): RecurringInput => ({
+  kind: "expense", description: "Aluguel", amount: 120_000, walletId, categoryId: null, method: "pix", frequency: "monthly",
+  nextDate: "2026-12-10", endDate: null, autopay: false, ...changes,
+});
+
+describe("gastos e receitas fixas", () => {
+  it("débito automático vira transação paga uma única vez, mesmo rodando várias", async () => {
+    const p = await newPerson("2026-10-10");
+    await createRecurring(p.ctx, rule(p.checking, { nextDate: "2026-10-10", autopay: true }));
+    const later = p.at("2026-12-20");
+    await Promise.all([registerDue(later), registerDue(later), registerDue(later)]);
+    expect(await registerDue(later)).toBe(0);
+    const entries = await loadLedger(later, "2026-10-01", "2027-01-31");
+    expect(inOrder(entries).map((e) => [e.date, e.status])).toEqual([
+      ["2026-10-10", "done"], ["2026-11-10", "done"], ["2026-12-10", "done"], ["2027-01-10", "pending"],
+    ]);
+    expect(await p.balance(p.checking, "2026-12-20")).toBe(-360_000);
+  });
+
+  it("sem débito automático fica pendente até confirmar, com o valor que veio", async () => {
+    const p = await newPerson();
+    const id = await createRecurring(p.ctx, rule(p.checking, { description: "Conta de luz", amount: 18_000 }));
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ status: "pending", amount: 18_000, transactionId: null }]);
+    const transactionId = await confirmOccurrence(p.ctx, { recurringId: id, date: "2026-12-10", amount: 21_345 });
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ status: "done", amount: 21_345, date: "2026-12-10" }]);
+    await expect(confirmOccurrence(p.ctx, { recurringId: id, date: "2026-12-10" })).rejects.toThrow("já estava confirmado");
+    await expect(confirmOccurrence(p.ctx, { recurringId: id, date: "2026-12-11" })).rejects.toThrow("não faz parte");
+    await unconfirmOccurrence(p.ctx, transactionId);
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("apagar um lançamento de fixo não faz ele voltar; desfazer traz de volta", async () => {
+    const p = await newPerson();
+    await createRecurring(p.ctx, rule(p.checking, { autopay: true }));
+    const [entry] = await loadMonth(p.ctx, "2026-12");
+    const removed = await deleteTransaction(p.ctx, entry.transactionId!);
+    expect(await registerDue(p.ctx)).toBe(0);
+    expect(await loadMonth(p.ctx, "2026-12")).toEqual([]);
+    await restoreTransactions(p.ctx, removed);
+    expect(await loadMonth(p.ctx, "2026-12")).toHaveLength(1);
+  });
+
+  it("pular um mês tira só aquele mês", async () => {
+    const p = await newPerson();
+    const id = await createRecurring(p.ctx, rule(p.checking));
+    await skipOccurrence(p.ctx, id, "2026-12-10");
+    expect(await loadMonth(p.ctx, "2026-12")).toEqual([]);
+    expect(await loadMonth(p.ctx, "2027-01")).toHaveLength(1);
+    await unskipOccurrence(p.ctx, id, "2026-12-10");
+    expect(await loadMonth(p.ctx, "2026-12")).toHaveLength(1);
+  });
+
+  it("mudar o valor vale daqui para a frente e não refaz o passado", async () => {
+    const p = await newPerson("2026-10-10");
+    const id = await createRecurring(p.ctx, rule(p.checking, { description: "Streaming", amount: 3_990, nextDate: "2026-10-10", autopay: true }));
+    const later = p.at("2026-12-05");
+    await registerDue(later);
+    const [current] = await listRecurring(later);
+    expect(current.nextDate).toBe("2026-12-10");
+    await updateRecurring(later, id, rule(p.checking, { description: "Streaming", amount: 4_490, nextDate: "2026-12-15", autopay: true }));
+    const end = p.at("2026-12-31");
+    await registerDue(end);
+    const entries = await loadLedger(end, "2026-10-01", "2026-12-31");
+    expect(inOrder(entries).map((e) => [e.date, e.amount])).toEqual([["2026-10-10", 3_990], ["2026-11-10", 3_990], ["2026-12-15", 4_490]]);
+    expect(await priceChanges(end, "2026-12")).toMatchObject([{ before: 3_990, after: 4_490 }]);
+  });
+
+  it("o tempo pausado não vira cobrança ao retomar", async () => {
+    const p = await newPerson("2026-08-31");
+    const id = await createRecurring(p.ctx, rule(p.checking, { nextDate: "2026-08-31", autopay: true }));
+    await setRecurringPaused(p.at("2026-09-02"), id, true);
+    expect(await loadMonth(p.at("2026-11-15"), "2026-11")).toEqual([]);
+    await setRecurringPaused(p.at("2026-11-15"), id, false);
+    const end = p.at("2026-12-31");
+    await registerDue(end);
+    // Volta no fim do mês, sem "perder" o dia 31 por causa de novembro.
+    expect(inOrder(await loadLedger(end, "2026-08-01", "2026-12-31")).map((e) => e.date)).toEqual(["2026-08-31", "2026-11-30", "2026-12-31"]);
+  });
+
+  it("excluir a regra mantém o que já foi pago", async () => {
+    const p = await newPerson();
+    const id = await createRecurring(p.ctx, rule(p.checking, { autopay: true }));
+    await deleteRecurring(p.ctx, id);
+    expect(await listRecurring(p.ctx)).toEqual([]);
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ status: "done", recurringId: null }]);
+    expect(await loadMonth(p.ctx, "2027-01")).toEqual([]);
+  });
+
+  it("fixo no cartão entra na fatura certa", async () => {
+    const p = await newPerson("2026-12-28");
+    const card = await p.card();
+    await createRecurring(p.ctx, rule(card, { nextDate: "2026-12-28", autopay: true }));
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ onCard: true, method: "credit", invoiceMonth: "2027-02" }]);
+  });
+});

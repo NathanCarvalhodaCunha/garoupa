@@ -1,0 +1,42 @@
+# Garoupa com PostgreSQL. Preencha BETTER_AUTH_SECRET e POSTGRES_PASSWORD no .env e rode:
+#   docker compose up -d
+services:
+  app:
+    build:
+      context: .
+      args:
+        APP_URL: ${APP_URL:-}
+    restart: unless-stopped
+    ports:
+      # Atrás de um proxy na mesma máquina, use PORTA=127.0.0.1:3000 no .env.
+      - "${PORTA:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://garoupa@db:5432/garoupa
+      PGPASSWORD: ${POSTGRES_PASSWORD:?preencha no .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?preencha no .env}
+      APP_URL: ${APP_URL:-}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Sao_Paulo}
+      CADASTROS: ${CADASTROS:-abertos}
+      SMTP_URL: ${SMTP_URL:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: garoupa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?preencha no .env}
+    volumes:
+      # A partir do PostgreSQL 18 os dados ficam nesta pasta, e não mais em /var/lib/postgresql/data.
+      - dados:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "garoupa"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  dados:

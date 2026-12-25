@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # A versão mínima e a atual.
+        node: ["22.18", "26"]
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Testes do servidor no PostgreSQL
+        run: npm test -- tests/server
+        env:
+          TEST_DATABASE_URL: postgres://postgres:teste@127.0.0.1:5432/postgres
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: teste
+      BETTER_AUTH_SECRET: segredo-usado-apenas-para-testar-a-imagem
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --wait --wait-timeout 180
+      - run: curl --fail http://localhost:3000/api/saude
+      - name: Comando de nova senha
+        run: docker compose exec -T app node senha.cjs ninguem@exemplo.com 2>&1 | grep "Não há conta"
+      - if: failure()
+        run: docker compose logs

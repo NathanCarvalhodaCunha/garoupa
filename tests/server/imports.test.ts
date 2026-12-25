@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { importRows, previewImport, undoImport, type ImportRow } from "@/server/services/imports";
+import { createRecurring } from "@/server/services/recurring";
+import { createTransaction, listPending, listTransfers, searchTransactions } from "@/server/services/transactions";
+import { listInvoices, listWallets } from "@/server/services/wallets";
+import { newPerson } from "./helpers";
+
+const line = (description: string, amount: number, date: string, over: Partial<ImportRow> = {}): ImportRow => ({
+  key: `csv:${description}:${date}:${amount}`, description, amount, date, categoryId: null, otherWalletId: null, fixed: null, ...over,
+});
+
+describe("importar extrato", () => {
+  it("grava uma vez só, mesmo repetindo o arquivo, e desfaz", async () => {
+    const p = await newPerson("2026-12-20");
+    const rows = [line("MERCADO", -8_250, "2026-12-10", { categoryId: p.category("mercado") }), line("PIX RECEBIDO", 50_000, "2026-12-11")];
+    const first = await importRows(p.ctx, p.checking, rows, null);
+    expect(first.ids).toHaveLength(2);
+    expect(await p.balance(p.checking)).toBe(41_750);
+
+    expect((await previewImport(p.ctx, p.checking, rows)).map((r) => r.match.state)).toEqual(["imported", "imported"]);
+    expect(await importRows(p.ctx, p.checking, rows, null)).toEqual({ ids: [], repeated: 2 });
+    expect(await p.balance(p.checking)).toBe(41_750);
+
+    expect(await undoImport(p.ctx, first.ids)).toBe(2);
+    expect(await p.balance(p.checking)).toBe(0);
+  });
+
+  it("sugere categoria e avisa do que já foi anotado", async () => {
+    const p = await newPerson("2026-12-20");
+    await createTransaction(p.ctx, p.entry(p.checking, { description: "Jantar", amount: 9_000, date: "2026-12-12" }));
+    const [dinner, market] = await previewImport(p.ctx, p.checking, [line("RESTAURANTE SOL", -9_000, "2026-12-13"), line("Supermercado Lua", -4_000, "2026-12-13")]);
+    expect(dinner.match).toEqual({ state: "similar", description: "Jantar", date: "2026-12-12" });
+    expect(market).toMatchObject({ match: { state: "new" }, categoryId: p.category("mercado") });
+  });
+
+  it("confirma o fixo em vez de contar duas vezes, e desfazer devolve a pendência", async () => {
+    const p = await newPerson("2026-12-20");
+    const rule = await createRecurring({ ...p.ctx, today: "2026-12-01" }, {
+      kind: "expense", description: "Internet", amount: 9_990, walletId: p.checking, categoryId: null, method: "boleto", frequency: "monthly", nextDate: "2026-12-15", endDate: null, autopay: false,
+    });
+    const row = line("INTERNET FIBRA", -10_490, "2026-12-16");
+    const [{ match }] = await previewImport(p.ctx, p.checking, [row]);
+    expect(match).toEqual({ state: "fixed", recurringId: rule, date: "2026-12-15", description: "Internet" });
+
+    const { ids } = await importRows(p.ctx, p.checking, [{ ...row, fixed: { recurringId: rule, date: "2026-12-15" } }], null);
+    expect(await listPending(p.ctx, "2026-12-31")).toEqual([]);
+    expect(await p.balance(p.checking)).toBe(-10_490);
+    await undoImport(p.ctx, ids);
+    expect(await listPending(p.ctx, "2026-12-31")).toHaveLength(1);
+  });
+
+  it("pagamento de fatura vira transferência para o cartão", async () => {
+    const p = await newPerson("2026-12-20");
+    const card = await p.card();
+    await createTransaction(p.ctx, p.entry(card, { amount: 30_000, date: "2026-11-10", method: "credit" }));
+    const row = line("PAGAMENTO DE FATURA", -30_000, "2026-12-05");
+    const [preview] = await previewImport(p.ctx, p.checking, [row]);
+    expect(preview).toMatchObject({ otherWalletId: card, categoryId: null });
+    await importRows(p.ctx, p.checking, [{ ...row, otherWalletId: card }], null);
+    expect(await listTransfers(p.ctx, { walletId: card })).toMatchObject([{ amount: 30_000, invoiceMonth: "2026-12" }]);
+    expect(await p.balance(card)).toBe(0);
+
+    // O mesmo pagamento aparece no extrato do cartão: não pode entrar de novo.
+    const [other] = await previewImport(p.ctx, card, [line("Pagamento recebido", 30_000, "2026-12-05")]);
+    expect(other).toMatchObject({ match: { state: "similar" }, otherWalletId: p.checking });
+  });
+
+  it("fatura do cartão: tudo cai na fatura escolhida e a parcela antiga conta no mês certo", async () => {
+    const p = await newPerson("2026-12-20");
+    const card = await p.card();
+    await importRows(p.ctx, card, [line("LOJA 04/10", -20_000, "2026-09-14"), line("CINEMA", -6_000, "2026-12-08")], "2027-01");
+    const wallet = (await listWallets(p.ctx)).find((w) => w.id === card)!;
+    const invoice = (await listInvoices(p.ctx, { id: card, cycle: wallet.card! })).find((i) => i.period.month === "2027-01");
+    expect(invoice?.total).toBe(26_000);
+    expect((await searchTransactions(p.ctx, "loja")).map((e) => e.date)).toEqual(["2026-12-14"]);
+  });
+
+  it("não importa na conta de outra pessoa nem usa a categoria dela", async () => {
+    const [ana, beto] = [await newPerson(), await newPerson()];
+    await expect(importRows(beto.ctx, ana.checking, [line("X", -100, "2026-12-01")], null)).rejects.toThrow();
+    await expect(previewImport(beto.ctx, ana.checking, [line("X", -100, "2026-12-01")])).rejects.toThrow();
+    await expect(importRows(beto.ctx, beto.checking, [line("X", -100, "2026-12-01", { otherWalletId: ana.checking })], null)).rejects.toThrow();
+    const { ids } = await importRows(beto.ctx, beto.checking, [line("X", -100, "2026-12-01", { categoryId: ana.category("mercado") })], null);
+    expect((await searchTransactions(beto.ctx, "x"))[0].categoryId).toBeNull();
+    expect(await undoImport(ana.ctx, ids)).toBe(0);
+    expect(await beto.balance(beto.checking)).toBe(-100);
+  });
+});

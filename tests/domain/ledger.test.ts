@@ -1,0 +1,173 @@
+import { describe, expect, it } from "vitest";
+import { buildInstallments, invoiceMonthFor, invoicePeriod, invoiceStatus } from "@/domain/cards";
+import { planGoal } from "@/domain/goals";
+import { buildLedger, isVariable, tally, tallyBy, type LedgerRecurring, type LedgerTransaction } from "@/domain/ledger";
+import { cumulativeSpending, monthOutlook, noteParts } from "@/domain/outlook";
+import { METHODS } from "@/domain/types";
+
+const card = { closingDay: 28, dueDay: 5 };
+
+const tx = (over: Partial<LedgerTransaction> & { id: string }): LedgerTransaction => ({
+  kind: "expense", description: "Compra", amount: 1000, date: "2026-12-10", walletId: "conta", categoryId: "mercado",
+  method: "pix", paid: true, recurringId: null, occurrenceDate: null, installment: null, invoiceMonth: null, ...over,
+});
+const rule = (over: Partial<LedgerRecurring> & { id: string }): LedgerRecurring => ({
+  kind: "expense", description: "Fixo", amount: 5000, walletId: "conta", categoryId: "contas", method: "pix",
+  paused: false, frequency: "monthly", startDate: "2026-01-15", endDate: null, ...over,
+});
+const ledger = (transactions: LedgerTransaction[], recurring: LedgerRecurring[] = [], settled: string[] = []) =>
+  buildLedger({
+    from: "2026-12-01", to: "2026-12-31", today: "2026-12-25", transactions, recurring,
+    settled: new Set(settled), cards: new Map([["cartao", card]]),
+  });
+
+describe("faturas", () => {
+  it("fechamento dia 28 e vencimento dia 5 caem no mês seguinte", () => {
+    expect(invoiceMonthFor("2026-12-27", card)).toBe("2027-01");
+    expect(invoiceMonthFor("2026-12-28", card)).toBe("2027-02");
+    expect(invoicePeriod("2027-01", card)).toEqual({ month: "2027-01", opensOn: "2026-11-28", closesOn: "2026-12-28", dueOn: "2027-01-05" });
+  });
+
+  it("fechamento e vencimento no mesmo mês", () => {
+    const same = { closingDay: 3, dueDay: 10 };
+    expect(invoiceMonthFor("2026-12-02", same)).toBe("2026-12");
+    expect(invoiceMonthFor("2026-12-03", same)).toBe("2027-01");
+  });
+
+  it("toda data cai dentro do período da própria fatura", () => {
+    for (const cycle of [card, { closingDay: 31, dueDay: 8 }, { closingDay: 1, dueDay: 10 }, { closingDay: 15, dueDay: 15 }]) {
+      for (let i = 0; i < 800; i++) {
+        const date = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+        const period = invoicePeriod(invoiceMonthFor(date, cycle), cycle);
+        expect(date >= period.opensOn && date < period.closesOn, `${date} em ${JSON.stringify(period)}`).toBe(true);
+        expect(period.dueOn >= period.closesOn).toBe(true);
+      }
+    }
+  });
+
+  it("diz em que pé a fatura está", () => {
+    const period = invoicePeriod("2027-01", card);
+    const at = (today: string, total: number, paid: number) => invoiceStatus({ period, total, paid, today });
+    expect(at("2026-11-20", 100, 0)).toBe("future");
+    expect(at("2026-12-25", 100, 0)).toBe("open");
+    expect(at("2026-12-28", 100, 0)).toBe("closed");
+    expect(at("2027-01-06", 100, 40)).toBe("overdue");
+    expect(at("2027-01-06", 100, 100)).toBe("paid");
+    expect(at("2026-12-30", 0, 0)).toBe("empty");
+  });
+
+  it("parcela sem perder centavo e uma por fatura", () => {
+    const parts = buildInstallments({ total: 10000, count: 3, firstDate: "2026-12-31", card });
+    expect(parts.map((p) => p.amount)).toEqual([3334, 3333, 3333]);
+    expect(parts.map((p) => p.date)).toEqual(["2026-12-31", "2027-01-31", "2027-02-28"]);
+    expect(parts.map((p) => p.invoiceMonth)).toEqual(["2027-02", "2027-03", "2027-04"]);
+  });
+});
+
+describe("livro-caixa", () => {
+  it("junta o que aconteceu com o que ainda vence", () => {
+    const entries = ledger(
+      [
+        tx({ id: "luz", amount: 20000, recurringId: "luz", occurrenceDate: "2026-12-10", date: "2026-12-11" }),
+        tx({ id: "boleto", amount: 7000, paid: false, date: "2026-12-20" }),
+        tx({ id: "compra", amount: 3000, walletId: "cartao", method: "credit", paid: false, date: "2026-12-05" }),
+        tx({ id: "parcela", amount: 1500, walletId: "cartao", method: "credit", date: "2026-12-30", installment: { groupId: "g", number: 2, count: 3 } }),
+        tx({ id: "fora", date: "2026-11-30" }),
+      ],
+      [rule({ id: "luz", startDate: "2026-01-10" }), rule({ id: "tv", amount: 4000, startDate: "2026-01-28" }), rule({ id: "pausado", paused: true })],
+      ["luz:2026-12-10"],
+    );
+    expect(tally(entries, "expense")).toEqual({ done: 23000, pending: 12500, total: 35500, count: 5 });
+    expect(entries.find((e) => e.recurringId === "tv")).toMatchObject({ key: "tv:2026-12-28", status: "pending", transactionId: null });
+  });
+
+  it("todo recorte soma o mesmo total, em mil livros sorteados", () => {
+    let seed = 42;
+    const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    for (let round = 0; round < 1000; round++) {
+      const transactions = Array.from({ length: random(25) }, (_, i) =>
+        tx({
+          id: `t${i}`, kind: random(4) === 0 ? "income" : "expense", amount: 1 + random(500000),
+          date: `2026-12-${String(1 + random(31)).padStart(2, "0")}`, walletId: ["conta", "cartao", "dinheiro"][random(3)],
+          categoryId: [null, "mercado", "lazer", "contas"][random(4)], method: METHODS[random(METHODS.length)], paid: random(2) === 0,
+        }));
+      const recurring = Array.from({ length: random(6) }, (_, i) =>
+        rule({ id: `r${i}`, amount: 1 + random(90000), categoryId: [null, "lazer", "contas"][random(3)], startDate: `2026-0${1 + random(9)}-${String(1 + random(28)).padStart(2, "0")}`, frequency: (["weekly", "monthly", "quarterly"] as const)[random(3)] }));
+      const entries = ledger(transactions, recurring);
+      const whole = tally(entries, "expense");
+      expect(whole.done + whole.pending).toBe(whole.total);
+      for (const cut of [(e: (typeof entries)[0]) => e.categoryId, (e: (typeof entries)[0]) => e.method, (e: (typeof entries)[0]) => e.walletId, (e: (typeof entries)[0]) => e.date]) {
+        const parts = tallyBy<string | null>(entries, "expense", cut);
+        expect(parts.reduce((t, p) => t + p.total, 0)).toBe(whole.total);
+        expect(parts.reduce((t, p) => t + p.done, 0)).toBe(whole.done);
+        expect(parts.reduce((t, p) => t + p.count, 0)).toBe(whole.count);
+      }
+      const outlook = monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: null, saved: random(10000) });
+      expect(outlook.spent + outlook.upcoming + outlook.saved + outlook.free).toBe(outlook.base);
+      const parts = noteParts(outlook);
+      expect(parts.spent + parts.upcoming + parts.saved + parts.free).toBeCloseTo(1, 9);
+    }
+  });
+});
+
+describe("previsão do mês", () => {
+  const entries = ledger(
+    [
+      tx({ id: "sal", kind: "income", amount: 300000, categoryId: "salario", date: "2026-12-05" }),
+      tx({ id: "a", amount: 50000 }),
+      tx({ id: "b", amount: 25000, date: "2026-12-22" }),
+      tx({ id: "p", amount: 30000, installment: { groupId: "g", number: 1, count: 2 } }),
+    ],
+    [rule({ id: "net", amount: 10000, startDate: "2026-01-28" })],
+  );
+
+  it("mostra quanto sobra e quanto dá para gastar por dia, contando hoje", () => {
+    const o = monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: null, saved: 15000 });
+    expect(o).toMatchObject({ base: 300000, spent: 105000, upcoming: 10000, saved: 15000, free: 170000, daysLeft: 7, perDay: 24285 });
+    // 75.000 em gastos do dia a dia ÷ 25 dias = 3.000 por dia, por mais 6 dias.
+    expect(o.pace).toBe(3000);
+    expect(o.projected).toBe(115000 + 18000);
+  });
+
+  it("usa o teto quando a pessoa define um", () => {
+    const o = monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: 100000, saved: 0 });
+    expect(o).toMatchObject({ base: 100000, baseSource: "limit", free: -15000, perDay: 0 });
+    expect(noteParts(o).over).toBe(true);
+  });
+
+  it("mistura o ritmo com o histórico conforme o mês anda", () => {
+    const november = buildLedger({
+      from: "2026-11-01", to: "2026-11-30", today: "2026-12-02", recurring: [], settled: new Set(), cards: new Map(),
+      transactions: [tx({ id: "n", amount: 60000, date: "2026-11-10" })],
+    });
+    const o = monthOutlook({ month: "2026-12", today: "2026-12-01", entries: [], history: november, limit: 100000, saved: 0 });
+    // Dia 1 quase não informa: o ritmo fica perto dos R$ 20 por dia de novembro.
+    expect(o.pace).toBe(Math.round(2000 * (30 / 31)));
+    expect(entries.filter(isVariable).map((e) => e.key).sort()).toEqual(["a", "b"]);
+  });
+
+  it("mês passado e mês futuro também fazem sentido", () => {
+    expect(monthOutlook({ month: "2026-11", today: "2026-12-25", entries: [], history: [], limit: 1000, saved: 0 })).toMatchObject({ daysLeft: 0, perDay: 0, elapsed: 1 });
+    expect(monthOutlook({ month: "2027-01", today: "2026-12-25", entries: [], history: [], limit: 3100, saved: 0 })).toMatchObject({ daysLeft: 31, perDay: 100, elapsed: 0 });
+  });
+
+  it("acumula o gasto dia a dia", () => {
+    const series = cumulativeSpending(entries, "2026-12", "2026-12-25");
+    expect(series).toHaveLength(25);
+    expect(series[8]).toBe(0);
+    expect(series[9]).toBe(80000);
+    expect(series[24]).toBe(105000);
+  });
+});
+
+describe("metas", () => {
+  it("diz quanto guardar por mês e quando chega", () => {
+    const plan = planGoal({ target: 120000, deadline: "2027-05-31", today: "2026-12-25", entries: [{ amount: 10000, date: "2026-11-10" }, { amount: 10000, date: "2026-12-10" }] });
+    expect(plan).toMatchObject({ saved: 20000, remaining: 100000, monthsLeft: 6, perMonth: 16667, pace: 10000, expectedMonth: "2027-10", late: true, done: false });
+  });
+  it("reconhece meta batida, vencida e sem prazo", () => {
+    expect(planGoal({ target: 100, deadline: null, today: "2026-12-25", entries: [{ amount: 100, date: "2026-12-01" }] })).toMatchObject({ done: true, perMonth: null, progress: 1 });
+    expect(planGoal({ target: 100, deadline: "2026-10-01", today: "2026-12-25", entries: [] })).toMatchObject({ late: true, monthsLeft: 0, perMonth: 100 });
+    expect(planGoal({ target: 100, deadline: null, today: "2026-12-25", entries: [] })).toMatchObject({ expectedMonth: null, late: false });
+  });
+});

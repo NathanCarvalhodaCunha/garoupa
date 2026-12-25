@@ -1,0 +1,191 @@
+@import "tailwindcss" source("../");
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Janela baixa com mouse, como a de um notebook de 1366 x 768: o menu lateral aperta para caber sem rolar. */
+@custom-variant short (@media (max-height: 43.5rem) and (pointer: fine));
+
+/* As cores saem das cédulas do Real: cada tom é um animal, clareado para o tema escuro. */
+:root {
+  color-scheme: light;
+  --page: #dbe8ed;
+  --surface: #f8fbfb;
+  --well: #eaf2f4;
+  --field: #ffffff;
+  --line: rgb(13 40 54 / 0.14);
+  --line-strong: rgb(13 40 54 / 0.42);
+  --ink: #0d2836;
+  --ink-2: #3f5b69;
+  --ink-3: #4c6875;
+  --accent: #0b6485;
+  --button: #0c6a8d;
+  --button-hover: #0a5875;
+  --on-button: #ffffff;
+  --danger: #b23a1c;
+  --good: #1f7038;
+  --warn: #7d5700;
+  --veil: rgb(9 28 39 / 0.45);
+  --c-garoupa: #0f7fa8;
+  --c-onca: #e2603a;
+  --c-garca: #7a55c7;
+  --c-mico: #d79a00;
+  --c-arara: #c4305a;
+  --c-tartaruga: #2f5fd0;
+  --c-beija-flor: #2f9150;
+  --c-lobo-guara: #8a7a63;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0c2230;
+  --surface: #11293a;
+  --well: #183548;
+  --field: #0d2433;
+  --line: rgb(214 233 241 / 0.14);
+  --line-strong: rgb(214 233 241 / 0.4);
+  --ink: #e6f0f3;
+  --ink-2: #a9c1cb;
+  --ink-3: #93aebb;
+  --accent: #6fc3e4;
+  --button: #3fa3cb;
+  --button-hover: #5cb4d8;
+  --on-button: #06202c;
+  --danger: #f59079;
+  --good: #7ccf96;
+  --warn: #e6b544;
+  --veil: rgb(3 12 18 / 0.62);
+  --c-garoupa: #3fa3cb;
+  --c-onca: #e8714c;
+  --c-garca: #9a7fe0;
+  --c-mico: #c99312;
+  --c-arara: #dc5578;
+  --c-tartaruga: #5a86ee;
+  --c-beija-flor: #46a866;
+  --c-lobo-guara: #a08f78;
+}
+
+@theme inline {
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-well: var(--well);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-button: var(--button);
+  --color-button-hover: var(--button-hover);
+  --color-on-button: var(--on-button);
+  --color-danger: var(--danger);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --radius-note: 4px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-sheet: 18px;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.4375rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.8125rem;
+  --text-2xl--line-height: 1.12;
+  --text-3xl: 2.4375rem;
+  --text-3xl--line-height: 1.04;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    /* Celular deitado: o entalhe da câmera não cobre o conteúdo. */
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  }
+  h1, h2, h3 { font-stretch: 112%; font-weight: 700; text-wrap: balance; letter-spacing: -0.008em; }
+  p { text-wrap: pretty; }
+  /* Um nome comprido corta ou quebra a linha; nunca alarga a página no celular. */
+  :where(.grid) > * { min-width: 0; }
+  button, a, select, summary, label, [role="tab"] { touch-action: manipulation; }
+  /* Texto de controle não se seleciona ao segurar o dedo. O resto da página, sim. */
+  button, summary, label, nav a { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* Sem o clarão do navegador, o toque responde na hora de outro jeito. */
+  a:active, summary:active, label:active, button:not(:disabled):active { opacity: 0.72; }
+  button:not(:disabled), select:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: color-mix(in oklab, var(--c-garoupa) 32%, transparent); }
+  input, select, textarea { font: inherit; color: inherit; }
+  input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
+  table { border-collapse: collapse; }
+}
+
+@layer components {
+  /* Valores em dinheiro: a mesma família, larga e pesada, como o número de uma cédula. */
+  .fig { font-stretch: 118%; font-weight: 700; letter-spacing: -0.012em; white-space: nowrap; }
+  .fig-xl { font-stretch: 125%; font-weight: 760; letter-spacing: -0.022em; white-space: nowrap; }
+  /* O número grande da nota encolhe só quando não cabe: cada caractere ocupa até 0,66 da altura da letra. */
+  .fig-fit { font-size: min(var(--size), calc((100cqi - var(--inset)) / (var(--chars) * 0.66))); }
+  .col { font-variant-numeric: tabular-nums; }
+  /* Valor no meio de uma frase: fica com a letra do texto em volta. */
+  .money { white-space: nowrap; }
+  /* Nome em lista: ocupa até três linhas, para "Padaria da esquina" não virar "Padaria da es…". */
+  .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: break-word; }
+  /* Nome à esquerda e valor à direita. Se a palavra mais longa do nome não cabe ao lado do valor, ele desce em vez de partir a palavra. */
+  .name-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.75rem; }
+  .name-row > :first-child { flex: 1 1 auto; width: min-content; min-width: 0; max-width: 100%; }
+  .name-row > :last-child { margin-left: auto; }
+  /* "Esconder valores" borra todo dinheiro, menos o da página inicial, que é de mentira. */
+  [data-private] :is(.fig, .fig-xl, .money):not([data-demo] *) { filter: blur(0.36em); user-select: none; }
+
+  .link { color: var(--accent); font-weight: 600; text-underline-offset: 3px; text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 35%, transparent); }
+  @media (hover: hover) { .link:hover { text-decoration-color: currentColor; } }
+
+  .field {
+    width: 100%; min-height: 2.75rem; border-radius: var(--radius-control); border: 1px solid var(--line-strong);
+    background: var(--field); padding: 0.5rem 0.75rem; font-size: 1rem;
+  }
+  .field:focus-visible { outline-offset: 0; border-color: var(--accent); }
+  .field[aria-invalid="true"] { border-color: var(--danger); }
+  .field:disabled { opacity: 0.6; }
+  select.field {
+    appearance: none; padding-right: 1.8rem; background-repeat: no-repeat; background-position: right 0.7rem center;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-size: 6px 6px; background-position: right 17px center, right 12px center; text-overflow: ellipsis;
+  }
+  /* Só com mouse: abaixo de 16px, o Safari do iPhone e do iPad dá zoom ao tocar no campo. */
+  @media (min-width: 48rem) and (pointer: fine) { .field { min-height: 2.5rem; font-size: 0.95rem; } }
+  input[type="date"].field, input[type="month"].field { min-width: 0; }
+  input[type="search"]::-webkit-search-cancel-button { display: none; }
+
+  .skeleton { border-radius: var(--radius-control); background: color-mix(in oklab, var(--ink) 9%, transparent); animation: breathe 1.6s ease-in-out infinite; }
+}
+
+@keyframes breathe { 50% { opacity: 0.45; } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes settle { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
+@keyframes print { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  /* "none", e não uma duração mínima: ela daria uma transição a cada elemento, e a troca de tema passaria de pai para filho, quadro a quadro. */
+  *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  :root { --page: #fff; --surface: #fff; }
+}

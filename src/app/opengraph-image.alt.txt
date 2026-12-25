@@ -1,0 +1,1 @@
+Garoupa: controle financeiro que mostra quanto sobra do mês. Uma nota azul com a garoupa marca R$ 2.230,00 livres até o fim do mês.
