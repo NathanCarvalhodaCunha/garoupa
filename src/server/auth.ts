@@ -10,7 +10,7 @@ import { getDb, type Db } from "./db/client";
 import * as schema from "./db/schema";
 import { emailConfigured, env, publicUrl } from "./env";
 import { isPrivateHost } from "./hosts";
-import { sendMail } from "./mail";
+import { sendMailLater } from "./mail";
 
 const MINUTE = 60;
 const DAY = 24 * 60 * MINUTE;
@@ -97,7 +97,8 @@ export function createAuth(db: Db) {
       revokeSessionsOnPasswordReset: true,
       ...(emailConfigured() && {
         sendResetPassword: async ({ user, token }: { user: { name: string; email: string }; token: string }) => {
-          await sendMail({
+          // Sem esperar o envio: pela demora, daria para descobrir quais e-mails têm conta.
+          sendMailLater({
             to: user.email,
             subject: "Criar uma nova senha no Garoupa",
             // O link sai de APP_URL, nunca do endereço do pedido, que pode ser forjado.
