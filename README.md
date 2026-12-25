@@ -6,9 +6,11 @@
 ![GitHub open issues](https://img.shields.io/github/issues/NathanCarvalhodaCunha/garoupa?style=for-the-badge)
 ![GitHub open pull requests](https://img.shields.io/github/issues-pr/NathanCarvalhodaCunha/garoupa?style=for-the-badge)
 
-<img src=".github/preview.png" alt="Garoupa preview">
+<a href="https://garoupa.vercel.app"><img src=".github/preview.png" alt="Garoupa preview"></a>
 
 > Personal finance system for Brazil, open source and easy to host yourself. It brings together accounts, credit cards, recurring bills, budget, goals and investments, and shows how much of the month is still free to spend. The name comes from the grouper on the R$ 100 bill. The interface is in Brazilian Portuguese.
+
+🌐 **Live at [garoupa.vercel.app](https://garoupa.vercel.app).** Sign-up is free and open to anyone. To look around with fictional data, create an account and click "Ver com dados de exemplo".
 
 ## ✅ Features
 
