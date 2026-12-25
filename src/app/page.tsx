@@ -29,10 +29,11 @@ async function Enter({ nav }: { nav?: boolean }) {
   return <Doors nav={nav} open={env().CADASTROS !== "fechados"} />;
 }
 
+// No topo de um celular os dois não cabem ao lado da marca. Fica "Entrar"; "Criar conta" está logo abaixo, no começo da página.
 const Doors = ({ nav, open = true }: { nav?: boolean; open?: boolean }) => (
   <>
-    {nav && <ButtonLink look="plain" href="/entrar">Entrar</ButtonLink>}
-    {open ? <ButtonLink href="/cadastrar">Criar conta</ButtonLink> : !nav && <ButtonLink href="/entrar">Entrar</ButtonLink>}
+    {nav && <ButtonLink look="plain" href="/entrar" className="max-[27rem]:-mr-4">Entrar</ButtonLink>}
+    {open ? <ButtonLink href="/cadastrar" className={nav ? "max-[27rem]:hidden" : undefined}>Criar conta</ButtonLink> : !nav && <ButtonLink href="/entrar">Entrar</ButtonLink>}
   </>
 );
 
