@@ -18,7 +18,7 @@ npm run build
 npm start
 ```
 
-Abra http://localhost:3000 e crie sua conta. Os celulares e computadores da mesma rede entram por `http://` seguido do IP desta máquina, por exemplo `http://192.168.0.10:3000`. Se não abrir, libere a porta 3000 no firewall.
+Abra http://localhost:3000 e crie sua conta. No primeiro acesso, um tutorial mostra como usar cada tela. Os celulares e computadores da mesma rede entram por `http://` seguido do IP desta máquina, por exemplo `http://192.168.0.10:3000`. Se não abrir, libere a porta 3000 no firewall.
 
 Tudo fica na pasta `.data`: o banco e a chave que assina os logins. O banco embutido aceita um programa por vez, então pare o Garoupa antes de rodar `npm run exemplo` ou `npm run senha`.
 

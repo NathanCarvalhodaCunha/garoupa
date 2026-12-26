@@ -134,11 +134,11 @@ export function EntryDays({ entries, transfers = [], names, today, oldestFirst, 
   if (!oldestFirst) dates.reverse();
   return (
     <div className="space-y-5">
-      {dates.map((date) => {
+      {dates.map((date, index) => {
         const list = byDay.get(date) ?? [];
         const expenses = list.filter((e) => e.kind === "expense");
         return (
-          <section key={date}>
+          <section key={date} data-tutorial={index === 0 ? "lancamentos" : undefined}>
             <h3 className="flex items-baseline justify-between gap-4 border-b border-line-strong pb-1.5 text-sm font-semibold">
               <span>{dayTitle(date, today)}</span>
               {expenses.length > 1 && <span className="font-normal text-ink-2"><span className="max-sm:sr-only">gastos de </span><span className="fig col">{formatMoney(sum(expenses.map((e) => e.amount)))}</span></span>}

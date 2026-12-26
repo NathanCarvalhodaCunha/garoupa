@@ -72,6 +72,7 @@ import { ReceiptIcon } from "@phosphor-icons/react/dist/ssr/Receipt";
 import { RepeatIcon } from "@phosphor-icons/react/dist/ssr/Repeat";
 import { ScissorsIcon } from "@phosphor-icons/react/dist/ssr/Scissors";
 import { SignOutIcon } from "@phosphor-icons/react/dist/ssr/SignOut";
+import { SignpostIcon } from "@phosphor-icons/react/dist/ssr/Signpost";
 import { SkipForwardIcon } from "@phosphor-icons/react/dist/ssr/SkipForward";
 import { StackIcon } from "@phosphor-icons/react/dist/ssr/Stack";
 import { SunIcon } from "@phosphor-icons/react/dist/ssr/Sun";
@@ -98,6 +99,7 @@ export {
   ArrowUpIcon,
   ArrowsLeftRightIcon,
   BankIcon,
+  BookOpenIcon,
   CalendarBlankIcon,
   CaretDownIcon,
   CaretLeftIcon,
@@ -133,6 +135,7 @@ export {
   PlusIcon,
   RepeatIcon,
   SignOutIcon,
+  SignpostIcon,
   SkipForwardIcon,
   StackIcon,
   SunIcon,

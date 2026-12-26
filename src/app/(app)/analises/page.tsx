@@ -44,7 +44,7 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
     return (
       <>
         <PageHeader title="Análises" />
-        <Panel><Empty title="Ainda não há o que analisar">Com as primeiras semanas de lançamentos, esta tela mostra para onde o dinheiro vai, quanto sobra e o que já está comprometido nos próximos meses.</Empty></Panel>
+        <Panel mark="entrou-saiu"><Empty title="Ainda não há o que analisar">Com as primeiras semanas de lançamentos, esta tela mostra para onde o dinheiro vai, quanto sobra e o que já está comprometido nos próximos meses.</Empty></Panel>
       </>
     );
   }
@@ -95,7 +95,7 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
       </dl>
 
       <div className="grid items-start gap-5 xl:grid-cols-2">
-        <Panel title="Entrou e saiu">
+        <Panel mark="entrou-saiu" title="Entrou e saiu">
           <ColumnChart
             label="Receitas e gastos de cada mês" tableHead="Mês" titles={titles} ticks={ticks} highlight={months.length - 1} fadeFrom={months.length - 1}
             series={[{ name: "Entrou", ink: "garoupa", values: flows.map((f) => f.income) }, { name: "Saiu", ink: "onca", values: flows.map((f) => f.expense) }]}
@@ -117,7 +117,7 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
           </Panel>
         )}
 
-        <Panel title="Para onde foi">
+        <Panel mark="para-onde" title="Para onde foi">
           <ShareBars
             total={total}
             items={[

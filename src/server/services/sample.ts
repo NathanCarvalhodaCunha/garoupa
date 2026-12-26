@@ -5,7 +5,7 @@ import { occurrencesBetween, type Frequency } from "../../domain/recurrence";
 import type { Method } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { category, goal, goalEntry, investment, investmentEntry, preferences, recurring, transaction, wallet } from "../db/schema";
-import { clearData, isUntouched } from "./preferences";
+import { clearData, getPreferences, isUntouched } from "./preferences";
 
 /** Sorteio com semente fixa: o exemplo é sempre o mesmo. */
 function dice(seed: number) {
@@ -16,6 +16,17 @@ function dice(seed: number) {
     pick: <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)],
     chance: (odds: number) => next() < odds,
   };
+}
+
+/** O tutorial precisa de telas com números. Uma conta vazia ganha o exemplo; as outras mostram o que já têm. */
+export async function prepareTutorial(ctx: Ctx): Promise<{ sample: boolean }> {
+  if (await isUntouched(ctx)) {
+    await loadSample(ctx).catch((error) => {
+      // Outra aba chegou antes, e o exemplo já está lá.
+      if (!(error instanceof UserError)) throw error;
+    });
+  }
+  return { sample: (await getPreferences(ctx)).sample };
 }
 
 /** Preenche uma conta vazia com cinco meses de uma vida financeira fictícia, terminando hoje. */

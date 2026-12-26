@@ -29,6 +29,7 @@ Os testes do servidor usam um banco na memória. Para rodar os mesmos num Postgr
 | As palavras que escolhem a categoria sozinhas | `src/domain/categories.ts` |
 | O que é gravado ou buscado | `src/server/services`, com teste em `tests/server` |
 | Uma tela | `src/app` e `src/components` |
+| O tutorial do primeiro acesso | `src/components/tutorial/steps.ts`, e a marca `data-tutorial` no que o passo destaca |
 
 Se um extrato do seu banco não for lido, abra uma issue com um exemplo. **Troque antes nomes, valores e números de conta por dados inventados.**
 

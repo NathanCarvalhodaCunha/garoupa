@@ -44,18 +44,18 @@ async function Content() {
       )}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-5">
-          <Panel title="Em andamento">
+          <Panel mark="parcelas" title="Em andamento">
             {open.length === 0 ? <Empty title="Nenhuma parcela em aberto" action={<NewPlan look="quiet" />}>Compras parceladas aparecem aqui, com quanto falta e quando acabam.</Empty> : <PlanList plans={open} names={names} today={today} />}
           </Panel>
           {finished.length > 0 && <Panel title="Quitadas"><PlanList plans={finished.slice(0, 12)} names={names} today={today} /></Panel>}
         </div>
         <div className="min-w-0 space-y-5">
           {open.length > 0 && (
-            <Panel title="Peso nos próximos meses">
+            <Panel mark="peso" title="Peso nos próximos meses">
               <ColumnChart label="Soma das parcelas de cada mês" tableHead="Mês" height={190} titles={months.map((m) => capitalize(monthName(m, today)))} ticks={months.map(monthShort)} highlight={0} series={[{ name: "Parcelas", ink: "garoupa", values: perMonth }]} />
             </Panel>
           )}
-          <Panel title="À vista ou parcelado?"><CashOrInstallments monthlyRate={monthlyRate} /></Panel>
+          <Panel mark="a-vista" title="À vista ou parcelado?"><CashOrInstallments monthlyRate={monthlyRate} /></Panel>
         </div>
       </div>
     </>

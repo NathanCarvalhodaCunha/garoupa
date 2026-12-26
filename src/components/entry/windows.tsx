@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import { formatDate, minDate } from "@/domain/dates";
 import { normalize } from "@/domain/text";
 import type { LedgerEntry } from "@/domain/types";
-import { PlusIcon } from "../icons";
+import { BookOpenIcon, PlusIcon } from "../icons";
 import { NAV } from "../shell/routes";
+import { openTutorial, stepIsOpen } from "../tutorial/store";
 import { cx } from "../ui/basics";
 import { Button, Field, Input, MoneyInput } from "../ui/controls";
 import { Dialog, DialogActions } from "../ui/overlays";
@@ -27,6 +28,7 @@ export function EntryWindows({ book }: { book: Book }) {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (stepIsOpen()) return;
       const typing = (event.target as HTMLElement).closest?.("input, textarea, select, [contenteditable], [role=dialog], [role=menu]");
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -85,6 +87,7 @@ function Command({ book }: { book: Book }) {
     ...(phrase && phrase.amount !== null ? [{ key: "lancar", icon: PlusIcon, label: <PhraseSummary phrase={phrase} today={book.today} />, run: () => quick.commit(phrase, close) }] : []),
     ...(!query || "nova transacao lancar".includes(query) ? [{ key: "nova", icon: PlusIcon, label: "Nova transação", run: () => openWindow({ type: "new" }) }] : []),
     ...pages.map((page) => ({ key: page.href, icon: page.icon, label: page.label, run: () => { close(); router.push(page.href); } })),
+    ...(!query || "ver o tutorial ajuda como usar aprender".includes(query) ? [{ key: "tutorial", icon: BookOpenIcon, label: "Ver o tutorial", run: () => { close(); openTutorial(); } }] : []),
   ];
   const active = Math.min(index, options.length - 1);
 

@@ -19,7 +19,7 @@ import { getBook, getCategories, getNames, getWallets, monthParam } from "@/serv
 import { loadHistory, loadLedger, priceChanges, savedInMonth } from "@/server/services/ledger";
 import { isUntouched } from "@/server/services/preferences";
 import { listInvoices } from "@/server/services/wallets";
-import { getCtx, getPrefs, requireUser } from "@/server/session";
+import { getCtx, getPrefs } from "@/server/session";
 
 export const metadata: Metadata = { title: "Painel" };
 
@@ -36,8 +36,8 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
   // No fim do mês os vencimentos dos primeiros dias do próximo já importam.
   const horizon = maxDate(until, addDays(today, 10));
 
-  const [user, prefs, book, names, wallets, categories, ledger, history, saved, changes] = await Promise.all([
-    requireUser(), getPrefs(), getBook(), getNames(), getWallets(), getCategories(),
+  const [prefs, book, names, wallets, categories, ledger, history, saved, changes] = await Promise.all([
+    getPrefs(), getBook(), getNames(), getWallets(), getCategories(),
     loadLedger(ctx, dateIn(month, 1), current ? horizon : until), loadHistory(ctx, month), savedInMonth(ctx, month), priceChanges(ctx, month),
   ]);
   const entries = ledger.filter((e) => e.date <= until);
@@ -71,7 +71,7 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
 
   return (
     <>
-      {prefs.sample ? <SampleNotice /> : !prefs.onboarded && <Welcome name={user.name.split(" ")[0]} untouched={await isUntouched(ctx)} />}
+      {prefs.sample ? <SampleNotice /> : !prefs.onboarded && <Welcome untouched={await isUntouched(ctx)} />}
       <div className="mb-5 grid items-start gap-x-8 gap-y-4 lg:grid-cols-[auto_minmax(0,30rem)] lg:justify-between">
         <MonthNav heading month={month} today={today} path="/painel" />
         {current && <QuickEntry book={book} />}
@@ -84,12 +84,12 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
           <div className="min-w-0 max-xl:order-1"><PaceChart month={month} today={today} entries={entries} history={history} /></div>
         </div>
         <div className="min-w-0 space-y-5">
-          <Panel title={current ? "Próximos vencimentos" : "Pendentes"} aside={<Link href="/fixos" className="link">Fixos</Link>}>
+          <Panel mark="vencimentos" title={current ? "Próximos vencimentos" : "Pendentes"} aside={<Link href="/fixos" className="link">Fixos</Link>}>
             {waiting.length === 0 ? <p className="py-2 text-ink-2">{current ? "Nada vence nos próximos 10 dias." : "Nada pendente neste mês."}</p> : <EntryList entries={waiting.slice(0, 7)} names={names} today={today} showDate />}
             {waiting.length > 7 && <Link href="/transacoes?situacao=pendentes" className="link tap mt-2 inline-block text-sm">Ver os {waiting.length}</Link>}
           </Panel>
 
-          {insights.length > 0 && <Panel title="Vale olhar"><Insights insights={insights} /></Panel>}
+          {insights.length > 0 && <Panel mark="avisos" title="Vale olhar"><Insights insights={insights} /></Panel>}
 
           <Panel title="Contas" aside={<Link href="/contas" className="link">Ver todas</Link>}>
             <ul className="divide-y divide-line">
@@ -143,7 +143,7 @@ function PaceChart({ month, today, entries, history }: { month: string; today: s
   const usual = past.length ? Array.from({ length }, (_, i) => Math.round(sum(past.map((p) => p[Math.min(i, p.length - 1)])) / past.length)) : null;
   const name = monthName(month, today);
   return (
-    <Panel title="Ritmo dos gastos" aside="soma dia a dia">
+    <Panel mark="ritmo" title="Ritmo dos gastos" aside="soma dia a dia">
       <LineChart
         label={`Gasto acumulado em ${name}`} tableHead="Dia"
         titles={Array.from({ length }, (_, i) => `Dia ${i + 1}`)}

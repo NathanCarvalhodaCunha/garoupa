@@ -27,7 +27,7 @@ export function MonthSummary({ outlook, note, today, demo }: {
   ];
 
   return (
-    <section aria-label={`Resumo de ${name}`} style={tone(over ? "onca" : note)} className="@container rounded-panel bg-surface p-4 sm:p-6">
+    <section data-tutorial="circulo" aria-label={`Resumo de ${name}`} style={tone(over ? "onca" : note)} className="@container rounded-panel bg-surface p-4 sm:p-6">
       <div className="grid grid-cols-[42%_minmax(0,1fr)] items-center gap-x-4 gap-y-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-8">
         <div className="@container col-span-2 self-end sm:col-span-1">
           {known ? (
@@ -53,7 +53,7 @@ export function MonthSummary({ outlook, note, today, demo }: {
           label={`Círculo de ${name}: ${items.map((i) => `${i.label.toLowerCase()} ${formatMoney(i.value)}`).join(", ")}`}
           parts={[{ ink: "gone", share: parts.spent }, { ink: "due", share: parts.upcoming }, { ink: "saved", share: parts.saved }, { ink: "free", share: parts.free }]}
         />
-        <dl className="space-y-2.5 self-center sm:self-start">
+        <dl data-tutorial="partes" className="space-y-2.5 self-center sm:self-start">
           {items.map((item) => (
             <div key={item.label} className="relative flex justify-between gap-x-4 max-sm:flex-col">
               <dt className="flex items-center gap-2.5 text-ink-2 max-sm:text-sm">

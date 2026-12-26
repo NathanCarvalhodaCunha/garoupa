@@ -35,7 +35,7 @@ async function Content() {
 
   return (
     <>
-      <PageHeader title="Contas e cartões"><TransferButton /><NewWallet kind="credit_card" label="Novo cartão" look="quiet" /><NewWallet look="quiet" /></PageHeader>
+      <PageHeader mark="criar-contas" title="Contas e cartões"><TransferButton /><NewWallet kind="credit_card" label="Novo cartão" look="quiet" /><NewWallet look="quiet" /></PageHeader>
       <dl className="mb-6 flex flex-wrap gap-x-10 gap-y-3">
         <div><dt className="text-sm text-ink-2">Saldo nas contas</dt><dd className="text-2xl"><Money value={total} /></dd></div>
         {due > 0 && <div><dt className="text-sm text-ink-2">Faturas até agora</dt><dd className="text-2xl"><Money value={due} /></dd></div>}
@@ -43,7 +43,7 @@ async function Content() {
       </dl>
 
       <div className="grid items-start gap-5 xl:grid-cols-2">
-        <Panel title="Contas">
+        <Panel mark="contas" title="Contas">
           {accounts.length === 0 ? <Empty title="Nenhuma conta" action={<NewWallet look="quiet" label="Criar conta" />}>Crie ao menos uma para lançar receitas e gastos.</Empty> : (
             <ul className="divide-y divide-line">
               {accounts.map((w) => (
@@ -61,12 +61,12 @@ async function Content() {
         </Panel>
 
         <div className="space-y-5">
-          {cards.length === 0 && <Panel title="Cartões"><Empty title="Nenhum cartão" action={<NewWallet kind="credit_card" look="quiet" label="Adicionar cartão" />}>Com o dia de fechamento e o de vencimento, cada compra vai sozinha para a fatura certa.</Empty></Panel>}
-          {cards.map(({ card, current }) => {
+          {cards.length === 0 && <Panel mark="cartoes" title="Cartões"><Empty title="Nenhum cartão" action={<NewWallet kind="credit_card" look="quiet" label="Adicionar cartão" />}>Com o dia de fechamento e o de vencimento, cada compra vai sozinha para a fatura certa.</Empty></Panel>}
+          {cards.map(({ card, current }, index) => {
             const used = -card.balance;
             const limit = card.creditLimit;
             return (
-              <Panel key={card.id}>
+              <Panel key={card.id} mark={index === 0 ? "cartoes" : undefined}>
                 <div className="flex items-center gap-3">
                   <WalletBadge wallet={card} />
                   <h2 className="min-w-0 flex-1 text-lg"><Link href={`/contas/${card.id}`} className="tap inline-block max-w-full hover:underline"><span className="name">{card.name}</span></Link></h2>

@@ -26,7 +26,7 @@ export function SideLinks({ pathname }: { pathname: string }) {
             return (
               <li key={item.href}>
                 <Link
-                  href={item.href} aria-current={here ? "page" : undefined}
+                  href={item.href} aria-current={here ? "page" : undefined} data-here={here || undefined}
                   className={cx("flex min-h-9 items-center gap-3 rounded-control px-3 text-[0.95rem] transition-colors duration-150 short:min-h-7.5", here ? "bg-surface font-semibold text-ink" : "text-ink-2 hover:bg-[color-mix(in_oklab,var(--surface)_50%,transparent)] hover:text-ink")}
                 >
                   <item.icon size={20} weight={here ? "fill" : "regular"} className={cx("shrink-0", here && "text-accent")} aria-hidden />
@@ -42,7 +42,7 @@ export function SideLinks({ pathname }: { pathname: string }) {
 }
 
 export const NewButton = ({ className }: { className?: string }) => (
-  <button type="button" className={buttonClass("primary", "md", className)} onClick={() => openWindow({ type: "new" })} title="Atalho: N">
+  <button type="button" data-tutorial="botao" className={buttonClass("primary", "md", className)} onClick={() => openWindow({ type: "new" })} title="Atalho: N">
     <PlusIcon size={18} weight="bold" aria-hidden />
     Nova transação
   </button>
@@ -61,25 +61,26 @@ export function Tabs({ pathname }: { pathname: string }) {
   const link = (item: (typeof NAV)[number]) => {
     const here = isHere(pathname, item.href);
     return (
-      <Link key={item.href} href={item.href} aria-current={here ? "page" : undefined} className={cx(tab, here && "font-semibold text-ink")}>
+      <Link key={item.href} href={item.href} aria-current={here ? "page" : undefined} data-here={here || undefined} className={cx(tab, here && "font-semibold text-ink")}>
         <item.icon size={23} weight={here ? "fill" : "regular"} className={cx(here && "text-accent")} aria-hidden />
         {item.label}
       </Link>
     );
   };
   const rest = NAV.filter((item) => !TABS.includes(item));
+  const inMore = rest.some((item) => isHere(pathname, item.href));
   return (
     <>
-      <nav aria-label="Principal" className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Principal" data-bar className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="mx-auto flex h-16 max-w-lg items-center px-1">
           {TABS.slice(0, 2).map(link)}
           <div className="flex flex-1 justify-center">
-            <button type="button" aria-label="Nova transação" onClick={() => openWindow({ type: "new" })} className="grid size-12 place-items-center rounded-full bg-button text-on-button transition-transform duration-150 active:scale-95">
+            <button type="button" aria-label="Nova transação" data-tutorial="botao" onClick={() => openWindow({ type: "new" })} className="grid size-12 place-items-center rounded-full bg-button text-on-button transition-transform duration-150 active:scale-95">
               <PlusIcon size={24} weight="bold" aria-hidden />
             </button>
           </div>
           {TABS.slice(2).map(link)}
-          <button type="button" aria-haspopup="dialog" className={cx(tab, rest.some((item) => isHere(pathname, item.href)) && "font-semibold text-ink")} onClick={() => setMore(true)}>
+          <button type="button" aria-haspopup="dialog" data-here={inMore || undefined} className={cx(tab, inMore && "font-semibold text-ink")} onClick={() => setMore(true)}>
             <DotsThreeIcon size={23} weight="bold" aria-hidden />
             Mais
           </button>

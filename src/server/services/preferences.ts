@@ -12,6 +12,7 @@ export interface Preferences {
   note: Note;
   onboarded: boolean;
   sample: boolean;
+  tutorialSeen: boolean;
 }
 
 export type Tx = Parameters<Parameters<Ctx["db"]["transaction"]>[0]>[0];
@@ -29,7 +30,7 @@ async function createDefaults(tx: Tx, userId: string): Promise<void> {
 /** Lê as preferências; no primeiro acesso, prepara categorias e contas. */
 export async function getPreferences({ db, userId }: Pick<Ctx, "db" | "userId">): Promise<Preferences> {
   const pick = (row: typeof preferences.$inferSelect): Preferences => ({
-    monthlyLimit: row.monthlyLimit, note: row.note, onboarded: row.onboarded, sample: row.sample,
+    monthlyLimit: row.monthlyLimit, note: row.note, onboarded: row.onboarded, sample: row.sample, tutorialSeen: row.tutorialSeen,
   });
   const [row] = await db.select().from(preferences).where(eq(preferences.userId, userId));
   if (row) return pick(row);
@@ -79,3 +80,9 @@ export async function clearData(tx: Tx, userId: string): Promise<void> {
 
 /** Apaga todos os dados financeiros e volta ao começo. O usuário e a senha continuam. */
 export const resetData = ({ db, userId }: Ctx): Promise<void> => db.transaction((tx) => clearData(tx, userId));
+
+/** Marca o tutorial como visto. `clear` tira o exemplo; numa conta sem ele, não apaga nada. */
+export async function finishTutorial(ctx: Ctx, clear: boolean): Promise<void> {
+  if (clear && (await getPreferences(ctx)).sample) await resetData(ctx);
+  await updatePreferences(ctx, { tutorialSeen: true });
+}

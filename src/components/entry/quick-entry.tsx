@@ -12,6 +12,7 @@ import { deleteTransaction, saveRecurring, saveTransaction } from "@/server/acti
 import { Amount, cx } from "../ui/basics";
 import { Button } from "../ui/controls";
 import { useSave } from "../use-save";
+import { typed } from "../tutorial/store";
 import { lastWallet, rememberWallet, type Book } from "./book";
 import { openWindow } from "./store";
 
@@ -72,12 +73,14 @@ export function usePhrase(book: Book) {
 const EXAMPLES = "mercado 82,50 ontem no débito";
 
 export function QuickEntry({ book }: { book: Book }) {
-  const [text, setText] = useState("");
+  const [own, setText] = useState("");
+  // Durante o tutorial, quem escreve é ele. O que a pessoa tinha começado volta depois.
+  const text = typed.use() ?? own;
   const quick = usePhrase(book);
   const phrase = text.trim() ? quick.read(text) : null;
   return (
     <form
-      className="relative"
+      className="relative" data-tutorial="escrever"
       onSubmit={(event) => {
         event.preventDefault();
         if (phrase) quick.commit(phrase, () => setText(""));
@@ -92,7 +95,7 @@ export function QuickEntry({ book }: { book: Book }) {
         {phrase && <Button type="submit" pending={quick.pending}>Salvar</Button>}
       </div>
       {/* Fica por cima da página: ler a frase não pode empurrar o que está embaixo. */}
-      <div id="frase-lida" aria-live="polite" className={cx("text-[0.95rem] text-ink-2", phrase && "absolute inset-x-0 top-full z-20 mt-2 rounded-control bg-surface p-3 shadow-[0_12px_32px_rgb(3_12_18/0.22)]")}>
+      <div id="frase-lida" data-tutorial="escrever" aria-live="polite" className={cx("text-[0.95rem] text-ink-2", phrase && "absolute inset-x-0 top-full z-20 mt-2 rounded-control bg-surface p-3 shadow-[0_12px_32px_rgb(3_12_18/0.22)]")}>
         {phrase && (phrase.amount !== null ? (
           <p><PhraseSummary phrase={phrase} today={book.today} /> <button type="button" className="link" onClick={() => { quick.review(phrase); setText(""); }}>Ajustar</button></p>
         ) : <p>Falta o valor.</p>)}

@@ -105,7 +105,7 @@ export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Bo
   return (
     <form onSubmit={submit} className="space-y-4">
       {/* Quem clicou em transferir ou pagar fatura já disse o tipo. */}
-      {!entry && draft?.kind !== "transfer" && <Segmented label="Tipo" value={kind} options={KINDS} onChange={(next) => { setKind(next); setChosen(undefined); if (repeat === "split") setRepeat("once"); }} />}
+      {!entry && draft?.kind !== "transfer" && <Segmented mark="tipo" label="Tipo" value={kind} options={KINDS} onChange={(next) => { setKind(next); setChosen(undefined); if (repeat === "split") setRepeat("once"); }} />}
 
       <Field label={repeat === "split" ? "Valor total" : "Valor"} error={form.errorFor("amount")}>
         {(p) => <MoneyInput {...p} value={amount} onChange={setAmount} autoFocus={!entry} className="text-xl! md:text-xl!" />}
@@ -147,7 +147,7 @@ export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Bo
         )}
       </div>
 
-      {kind !== "transfer" && !entry && <Segmented label="Repetição" value={repeat} options={REPEATS[kind]} onChange={setRepeat} />}
+      {kind !== "transfer" && !entry && <Segmented mark="repeticao" label="Repetição" value={repeat} options={REPEATS[kind]} onChange={setRepeat} />}
 
       {repeat === "split" && kind === "expense" && (
         <div className="grid items-end gap-4 sm:grid-cols-2">

@@ -48,10 +48,10 @@ async function Content() {
   if (goals.length === 0) {
     return (
       <>
-        <PageHeader title="Metas" lead="Cada meta é um círculo que ganha cor conforme você guarda."><NewGoal investments={investments} today={today} /></PageHeader>
+        <PageHeader mark="nova-meta" title="Metas" lead="Cada meta é um círculo que ganha cor conforme você guarda."><NewGoal investments={investments} today={today} /></PageHeader>
         <div className="space-y-5">
           {suggestion}
-          <Panel title="Ou comece por uma destas">
+          <Panel mark="metas" title="Ou comece por uma destas">
             <div className="flex flex-wrap gap-2">{IDEAS.map((idea) => <NewGoal key={idea.name} investments={investments} today={today} look="quiet" label={idea.name} draft={idea} />)}</div>
           </Panel>
         </div>
@@ -61,14 +61,14 @@ async function Content() {
 
   return (
     <>
-      <PageHeader title="Metas"><NewGoal investments={investments} today={today} /></PageHeader>
+      <PageHeader mark="nova-meta" title="Metas"><NewGoal investments={investments} today={today} /></PageHeader>
       <p className="mb-6 max-w-[70ch] text-ink-2">
         Guardado em metas: <Money value={sum(goals.map((g) => g.plan.saved))} className="text-ink" />.
         {apart > 0 && (apart > cash
           ? <> <strong className="text-danger">Você separou <Amount value={apart} />, mas suas contas somam <Amount value={cash} />.</strong></>
           : <> Dos <Money value={cash} className="text-ink" /> das suas contas, <Money value={apart} className="text-ink" /> já têm destino.</>)}
       </p>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div data-tutorial="metas" className="grid gap-5 rounded-panel md:grid-cols-2">
         {goals.map((goal) => <GoalCard key={goal.id} goal={goal} investments={investments} today={today} />)}
       </div>
       {suggestion && <div className="mt-5">{suggestion}</div>}

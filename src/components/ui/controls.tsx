@@ -95,12 +95,14 @@ export function MoneyInput({ value, onChange, signed, className, ...props }: Omi
 }
 
 /** Escolha única entre poucas opções, como botões lado a lado. */
-export function Segmented<T extends string>({ label, value, options, onChange, className }: {
+export function Segmented<T extends string>({ label, value, options, onChange, className, mark }: {
   label: string; value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void; className?: string;
+  /** Nome que o tutorial usa para pôr esta escolha em destaque. */
+  mark?: string;
 }) {
   const name = useId();
   return (
-    <fieldset className={cx("flex rounded-control bg-well p-1", className)}>
+    <fieldset data-tutorial={mark} className={cx("flex rounded-control bg-well p-1", className)}>
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
         <label

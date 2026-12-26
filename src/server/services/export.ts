@@ -47,11 +47,14 @@ function inOrder(rows: Array<Record<string, unknown>>) {
   return keyed.sort((a, b) => (a.key < b.key ? -1 : 1)).map(({ row }) => row);
 }
 
+/** São da conta, e não dos dados: o dono de cada linha e se o tutorial já foi visto. Ficam fora da cópia. */
+const OF_THE_ACCOUNT = new Set(["userId", "tutorialSeen"]);
+
 /** Cópia completa, com tudo que a pessoa guardou aqui. Quem a lê de volta é `restoreBackup`. */
 export async function exportJson({ db, userId }: Ctx) {
   const own = async <T extends PgTable & { userId: unknown }>(table: T) => {
     const rows = (await db.select().from(table as PgTable).where(eq((table as unknown as typeof wallet).userId, userId))) as Array<Record<string, unknown>>;
-    return inOrder(rows).map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "userId")));
+    return inOrder(rows).map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => !OF_THE_ACCOUNT.has(key))));
   };
   const [settings, wallets, categories, fixed, skipped, transactions, goals, goalEntries, investments, investmentEntries] = await Promise.all([
     own(preferences), own(wallet), own(category), own(recurring), own(recurringSkip), own(transaction), own(goal), own(goalEntry), own(investment), own(investmentEntry),

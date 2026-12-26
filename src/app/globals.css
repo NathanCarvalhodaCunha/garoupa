@@ -24,6 +24,7 @@
   --good: #1f7038;
   --warn: #7d5700;
   --veil: rgb(9 28 39 / 0.45);
+  --tutorial-veil: rgb(6 22 31 / 0.68);
   --c-garoupa: #0f7fa8;
   --c-onca: #e2603a;
   --c-garca: #7a55c7;
@@ -53,6 +54,7 @@
   --good: #7ccf96;
   --warn: #e6b544;
   --veil: rgb(3 12 18 / 0.62);
+  --tutorial-veil: rgb(2 9 14 / 0.76);
   --c-garoupa: #3fa3cb;
   --c-onca: #e8714c;
   --c-garca: #9a7fe0;
@@ -201,6 +203,9 @@
   /* Só esmaece se a espera passar de meio segundo: num aparelho rápido, o botão nem pisca. */
   .waking { animation: hold 150ms 500ms backwards; }
 }
+
+/* No tutorial, o último quadro da página também precisa subir até ficar acima do cartão. Fora das camadas, vence o espaço normal. */
+[data-tutorial-open] #conteudo { padding-bottom: 85dvh; }
 
 @keyframes breathe { 50% { opacity: 0.45; } }
 @keyframes hold { from { opacity: 1; } }

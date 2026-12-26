@@ -24,11 +24,13 @@ export const Amount = ({ value, whole }: { value: Cents; whole?: boolean }) => <
 export const WithAmounts = ({ text }: { text: string }) =>
   text.split(/([+−-]?R\$\s?[\d.]+(?:,\d{2})?)/).map((part, i) => (i % 2 ? <span key={i} className="money">{part}</span> : part));
 
-export function Panel({ title, aside, children, className, id }: {
+export function Panel({ title, aside, children, className, id, mark }: {
   title?: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode; className?: string; id?: string;
+  /** Nome que o tutorial usa para pôr este quadro em destaque. */
+  mark?: string;
 }) {
   return (
-    <section id={id} className={cx("rounded-panel bg-surface p-4 sm:p-5", className)}>
+    <section id={id} data-tutorial={mark} className={cx("rounded-panel bg-surface p-4 sm:p-5", className)}>
       {title && (
         <header className="mb-3 flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h2 className="text-lg">{title}</h2>
@@ -40,14 +42,18 @@ export function Panel({ title, aside, children, className, id }: {
   );
 }
 
-export function PageHeader({ title, children, lead }: { title: React.ReactNode; children?: React.ReactNode; lead?: React.ReactNode }) {
+export function PageHeader({ title, children, lead, mark }: {
+  title: React.ReactNode; children?: React.ReactNode; lead?: React.ReactNode;
+  /** Nome que o tutorial usa para pôr os botões em destaque. */
+  mark?: string;
+}) {
   return (
     <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h1 className="text-2xl">{title}</h1>
         {lead && <p className="mt-1 max-w-[62ch] text-ink-2">{lead}</p>}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {children && <div data-tutorial={mark} className="flex flex-wrap items-center gap-2 rounded-control">{children}</div>}
     </header>
   );
 }

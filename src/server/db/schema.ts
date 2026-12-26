@@ -89,6 +89,8 @@ export const preferences = pgTable("preferences", {
   onboarded: boolean("onboarded").notNull().default(false),
   /** Verdadeiro enquanto a conta mostra os dados de exemplo. */
   sample: boolean("sample").notNull().default(false),
+  /** O tutorial do primeiro acesso já foi visto ou pulado. */
+  tutorialSeen: boolean("tutorial_seen").notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [check("preferences_limit_positive", sql`${t.monthlyLimit} is null or ${t.monthlyLimit} > 0`)]);
 

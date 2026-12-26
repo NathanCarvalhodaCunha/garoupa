@@ -41,10 +41,10 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
   if (rules.length === 0) {
     return (
       <>
-        <PageHeader title="Fixos" lead="O que entra e sai todo mês, sem você precisar lembrar."><NewRule book={book} /></PageHeader>
+        <PageHeader mark="novo-fixo" title="Fixos" lead="O que entra e sai todo mês, sem você precisar lembrar."><NewRule book={book} /></PageHeader>
         <div className="space-y-5">
           <Suggestions repeats={repeats} names={names} book={book} />
-          <Panel><Empty title="Comece pelo salário e pelo aluguel" action={<div className="flex flex-wrap gap-2"><NewRule book={book} look="quiet" label="Receita fixa" draft={{ kind: "income" }} /><NewRule book={book} look="quiet" label="Gasto fixo" draft={{ kind: "expense" }} /></div>}>Depois inclua internet, luz, academia, assinaturas. Com eles o painel sabe quanto do mês já tem dono.</Empty></Panel>
+          <Panel mark="fixos"><Empty title="Comece pelo salário e pelo aluguel" action={<div className="flex flex-wrap gap-2"><NewRule book={book} look="quiet" label="Receita fixa" draft={{ kind: "income" }} /><NewRule book={book} look="quiet" label="Gasto fixo" draft={{ kind: "expense" }} /></div>}>Depois inclua internet, luz, academia, assinaturas. Com eles o painel sabe quanto do mês já tem dono.</Empty></Panel>
         </div>
       </>
     );
@@ -52,8 +52,8 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
 
   return (
     <>
-      <PageHeader title="Fixos"><NewRule book={book} /></PageHeader>
-      <section aria-label="Resumo" className="mb-6">
+      <PageHeader mark="novo-fixo" title="Fixos"><NewRule book={book} /></PageHeader>
+      <section aria-label="Resumo" data-tutorial="fixos" className="mb-6">
         <dl className="flex flex-wrap gap-x-10 gap-y-3">
           <div><dt className="text-sm text-ink-2">Saem por mês</dt><dd className="text-2xl"><Money value={leaving} /></dd></div>
           <div><dt className="text-sm text-ink-2">Entram por mês</dt><dd className="text-2xl"><Money value={entering} /></dd></div>
@@ -69,7 +69,7 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-5">
-          <Panel>
+          <Panel mark="calendario">
             <div className="mb-3"><MonthNav month={month} today={today} path="/fixos" /></div>
             <FixedCalendar
               month={month} today={today}
@@ -83,7 +83,7 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
         </div>
         <div className="min-w-0 space-y-5">
           {waiting.length > 0 && <Panel title="Falta confirmar"><EntryList entries={waiting} names={names} today={today} showDate /></Panel>}
-          <Panel title="Gastos fixos">{out.length ? <RuleList rules={out} names={names} book={book} /> : <Empty title="Nenhum gasto fixo" />}</Panel>
+          <Panel mark="confirmar" title="Gastos fixos">{out.length ? <RuleList rules={out} names={names} book={book} /> : <Empty title="Nenhum gasto fixo" />}</Panel>
           <Panel title="Receitas fixas">{inn.length ? <RuleList rules={inn} names={names} book={book} /> : <Empty title="Nenhuma receita fixa" action={<NewRule book={book} look="quiet" label="Adicionar salário" draft={{ kind: "income", description: "Salário" }} />} />}</Panel>
           {stopped.length > 0 && <Panel title="Em pausa ou encerrados"><RuleList rules={stopped} names={names} book={book} /></Panel>}
         </div>

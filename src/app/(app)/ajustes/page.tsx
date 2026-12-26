@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { DataTools, DeleteAccount, LeaveOthers, LookForm, PasswordForm, ProfileForm } from "@/components/settings/account";
+import { TutorialButton } from "@/components/tutorial/button";
 import { PageHeader, PageSkeleton } from "@/components/ui/basics";
 import { relativeDay, todayIn } from "@/domain/dates";
 import { deviceName } from "@/domain/device";
@@ -18,8 +19,8 @@ export default function Page() {
   return <Suspense fallback={<PageSkeleton />}><Content /></Suspense>;
 }
 
-const Section = ({ title, about, children }: { title: string; about?: ReactNode; children: ReactNode }) => (
-  <section className="grid gap-x-12 gap-y-4 border-t border-line-strong py-7 md:grid-cols-[15rem_minmax(0,34rem)]">
+const Section = ({ title, about, children, mark }: { title: string; about?: ReactNode; children: ReactNode; mark?: string }) => (
+  <section data-tutorial={mark} className="grid gap-x-12 gap-y-4 border-t border-line-strong py-7 md:grid-cols-[15rem_minmax(0,34rem)]">
     <div><h2 className="text-lg">{title}</h2>{about && <p className="mt-1 text-sm text-ink-2">{about}</p>}</div>
     <div className="min-w-0">{children}</div>
   </section>
@@ -40,10 +41,11 @@ async function Content() {
     <>
       <PageHeader title="Ajustes" />
       <Section title="Você"><ProfileForm key={user.name} name={user.name} email={user.email} /></Section>
-      <Section title="Aparência"><LookForm note={prefs.note} /></Section>
+      <Section mark="aparencia" title="Aparência"><LookForm note={prefs.note} /></Section>
       <Section title="Teto do mês" about="Quanto vale o círculo do mês, no Painel.">
         <p>{prefs.monthlyLimit ? <>Seu teto é <strong className="fig">{formatMoney(prefs.monthlyLimit)}</strong>.</> : "O círculo vale tudo que entra."} <Link className="link" href="/orcamento">Mudar no orçamento</Link></p>
       </Section>
+      <Section title="Tutorial" about="Como usar cada tela."><TutorialButton /></Section>
       <Section title="Senha" about="Trocar a senha desconecta os outros aparelhos."><PasswordForm /></Section>
       <Section title="Aparelhos conectados">
         <ul className="mb-4 divide-y divide-line">
@@ -53,7 +55,7 @@ async function Content() {
         </ul>
         {devices.length > 1 && <LeaveOthers />}
       </Section>
-      <Section title="Seus dados" about="São seus: leve embora quando quiser."><DataTools empty={untouched} /></Section>
+      <Section mark="dados" title="Seus dados" about="São seus: leve embora quando quiser."><DataTools empty={untouched} /></Section>
       <Section title="Excluir conta" about="Apaga o login e tudo que está guardado."><DeleteAccount email={user.email} /></Section>
     </>
   );

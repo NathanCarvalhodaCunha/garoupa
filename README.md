@@ -10,11 +10,12 @@
 
 > Personal finance system for Brazil, open source and easy to host yourself. It brings together accounts, credit cards, recurring bills, budget, goals and investments, and shows how much of the month is still free to spend. The name comes from the grouper on the R$ 100 bill. The interface is in Brazilian Portuguese.
 
-🌐 **Live at [garoupa.vercel.app](https://garoupa.vercel.app).** Sign-up is free and open to anyone. To look around with fictional data, create an account and click "Ver com dados de exemplo".
+🌐 **Live at [garoupa.vercel.app](https://garoupa.vercel.app).** Sign-up is free and open to anyone. The first login opens a guided tutorial that goes through every screen with fictional data.
 
 ## ✅ Features
 
 - [x] Sign-up and login for any number of people, each one with their own private data
+- [x] Guided tutorial on the first login: it goes through every screen, says how to use each one and can be reopened at any part
 - [x] Dashboard with the month as an engraved ring, like the ones printed on banknotes: it loses its ink as the money is spent, next to what is left and how much that gives per day
 - [x] Quick entry in plain Portuguese: `mercado 82,50 ontem no débito` becomes an expense with amount, date, account and category
 - [x] Recurring income and bills, from weekly to yearly, with automatic payment, a calendar and a warning when a price goes up

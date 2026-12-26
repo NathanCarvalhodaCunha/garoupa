@@ -40,7 +40,7 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
   return (
     <>
       <PageHeader title="Orçamento"><MonthNav month={month} today={today} path="/orcamento" /></PageHeader>
-      <section aria-label="Teto do mês" className="mb-6 max-w-3xl">
+      <section aria-label="Teto do mês" data-tutorial="teto" className="mb-6 max-w-3xl">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div><p className="text-sm text-ink-2">{outlook.baseSource === "limit" ? "Seu teto" : "Entra no mês"}</p><p className="text-2xl"><Money value={outlook.base} /></p></div>
           <MonthlyLimit limit={prefs.monthlyLimit} income={outlook.income.total} />
@@ -56,7 +56,7 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-2">
-        <Panel title="Com limite">
+        <Panel mark="limites" title="Com limite">
           {limited.length === 0 ? <Empty title="Nenhum limite ainda">Escolha ao lado uma categoria que costuma sair do controle e diga quanto ela pode custar por mês. A gente avisa quando chegar perto.</Empty> : (
             <>
               <BudgetList categories={categories} rows={limited} elapsed={current ? outlook.elapsed : undefined} daysLeft={outlook.daysLeft} />
@@ -65,7 +65,7 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
           )}
         </Panel>
         <div className="space-y-5">
-          <Panel title="Sem limite" aside={<NewCategory look="quiet" />}>
+          <Panel mark="categorias" title="Sem limite" aside={<NewCategory look="quiet" />}>
             <BudgetList categories={categories} rows={free} daysLeft={outlook.daysLeft} />
             {uncategorized > 0 && <p className="mt-2 border-t border-line pt-3 text-ink-2">Mais <Money value={uncategorized} className="text-ink" /> sem categoria. <a className="link" href={`/transacoes?categoria=sem${current ? "" : `&mes=${month}`}`}>Organizar</a></p>}
           </Panel>

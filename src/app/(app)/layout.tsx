@@ -5,9 +5,11 @@ import { Wordmark } from "@/components/brand/logo";
 import { EntryWindows } from "@/components/entry/windows";
 import { NewButton, SideLinks, SideNav, TabBar, Tabs } from "@/components/shell/nav";
 import { PrivacyToggle, UserMenu } from "@/components/shell/user-menu";
+import { Tutorial } from "@/components/tutorial/tutorial";
 import { Skeleton } from "@/components/ui/basics";
 import { getBook } from "@/server/page";
-import { requireUser } from "@/server/session";
+import { isUntouched } from "@/server/services/preferences";
+import { getCtx, getPrefs, requireUser } from "@/server/session";
 
 async function Account({ compact }: { compact?: boolean }) {
   const { name, email } = await requireUser();
@@ -15,6 +17,13 @@ async function Account({ compact }: { compact?: boolean }) {
 }
 
 const Windows = async () => <EntryWindows book={await getBook()} />;
+
+/** O tutorial abre sozinho no primeiro acesso, seja qual for a tela. */
+async function FirstSteps() {
+  const [user, prefs, book] = await Promise.all([requireUser(), getPrefs(), getBook()]);
+  const first = !prefs.tutorialSeen;
+  return <Tutorial first={first} sample={prefs.sample} untouched={first && (await isUntouched(await getCtx()))} name={user.name.split(" ")[0]} book={book} />;
+}
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -44,6 +53,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       </div>
       <Suspense fallback={<Tabs pathname="" />}><TabBar /></Suspense>
       <Suspense fallback={null}><Windows /></Suspense>
+      <Suspense fallback={null}><FirstSteps /></Suspense>
     </>
   );
 }

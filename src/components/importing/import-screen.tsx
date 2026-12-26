@@ -135,7 +135,7 @@ export function ImportScreen({ book }: { book: Book }) {
     },
   );
 
-  if (!wallet) return <Panel><p>Crie uma conta antes de importar o extrato dela.</p></Panel>;
+  if (!wallet) return <Panel mark="arquivo"><p>Crie uma conta antes de importar o extrato dela.</p></Panel>;
   const fresh = rows?.filter((r) => r.preview.match.state === "new" || r.preview.match.state === "fixed") ?? [];
   const known = rows?.filter((r) => r.preview.match.state === "imported" || r.preview.match.state === "similar") ?? [];
   const months = invoice ? [-3, -2, -1, 0, 1, 2, 3].map((n) => shiftMonth(invoice, n)) : [];
@@ -143,7 +143,7 @@ export function ImportScreen({ book }: { book: Book }) {
 
   return (
     <div className="space-y-5">
-      <Panel>
+      <Panel mark="arquivo">
         <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <div className="space-y-4">
             <WalletField

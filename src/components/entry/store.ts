@@ -1,9 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import type { Cents } from "@/domain/money";
 import type { LedgerEntry, Method, TransactionKind } from "@/domain/types";
 import type { TransferView } from "@/server/services/transactions";
+import { sharedState } from "../shared-state";
 
 export interface Draft {
   kind: TransactionKind;
@@ -25,21 +25,8 @@ export type Window =
   | { type: "pay"; entry: LedgerEntry }
   | { type: "command" };
 
-let current: Window | null = null;
-const listeners = new Set<() => void>();
+const current = sharedState<Window | null>(null);
 
-/** Abre a janela de lançamento de qualquer lugar da tela, sem passar propriedades por toda a árvore. */
-export function openWindow(next: Window | null) {
-  current = next;
-  listeners.forEach((listener) => listener());
-}
-
-export const useWindow = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => current,
-    () => null,
-  );
+/** Abre a janela de lançamento de qualquer lugar da tela. */
+export const openWindow = current.set;
+export const useWindow = current.use;

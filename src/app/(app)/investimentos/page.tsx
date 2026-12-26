@@ -46,10 +46,10 @@ async function Content() {
       )}
       <div className="space-y-5">
         {positions.length === 0 ? (
-          <Panel><Empty title="Nenhum investimento ainda" action={<NewInvestment accounts={accounts} today={today} look="quiet" />}>Anote um CDB, o Tesouro ou até a poupança. O rendimento é calculado todo dia com as taxas do Banco Central, já com imposto e IOF.</Empty></Panel>
+          <Panel mark="investimentos"><Empty title="Nenhum investimento ainda" action={<NewInvestment accounts={accounts} today={today} look="quiet" />}>Anote um CDB, o Tesouro ou até a poupança. O rendimento é calculado todo dia com as taxas do Banco Central, já com imposto e IOF.</Empty></Panel>
         ) : (
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <Panel title="Seus investimentos"><Positions items={positions} accounts={accounts} today={today} /></Panel>
+            <Panel mark="investimentos" title="Seus investimentos"><Positions items={positions} accounts={accounts} today={today} /></Panel>
             <Panel title="Onde está">
               <ShareBars items={items} total={net} />
               <p className="mt-5 border-t border-line pt-4 text-sm text-ink-2">
@@ -59,7 +59,7 @@ async function Content() {
             </Panel>
           </div>
         )}
-        <Panel title="Quanto pode virar"><GrowthSimulator cdi={reference.cdi} ipca={reference.ipca} savings={reference.savings} monthly={usual} /></Panel>
+        <Panel mark="futuro" title="Quanto pode virar"><GrowthSimulator cdi={reference.cdi} ipca={reference.ipca} savings={reference.savings} monthly={usual} /></Panel>
         <p className="text-sm text-ink-2">Estimativas para você se organizar, não recomendação de investimento.</p>
       </div>
     </>

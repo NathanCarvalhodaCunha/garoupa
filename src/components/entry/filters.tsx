@@ -53,7 +53,7 @@ export function Filters({ values, categories, wallets, children }: {
 
   return (
     <>
-      <form role="search" className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]" onSubmit={(event) => { event.preventDefault(); go({}); }}>
+      <form role="search" data-tutorial="filtros" className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]" onSubmit={(event) => { event.preventDefault(); go({}); }}>
         <div className="relative col-span-2 md:col-span-4 xl:col-span-1">
           <MagnifyingGlassIcon size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-2" aria-hidden />
           <Input

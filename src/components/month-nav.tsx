@@ -17,7 +17,7 @@ export function MonthNav({ month, today, path, params = {}, heading }: {
   const arrow = "grid size-11 place-items-center rounded-control text-ink-2 hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)] hover:text-ink md:pointer-fine:size-9";
   const name = capitalize(monthName(month, today));
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div data-tutorial="meses" className="flex flex-wrap items-center gap-1">
       {heading ? <h1 className="mr-1 text-2xl">{name}</h1> : <p className="mr-1 text-lg font-semibold">{name}</p>}
       <Link href={link(shiftMonth(month, -1))} aria-label={`Ver ${monthName(shiftMonth(month, -1), today)}`} className={arrow} scroll={false}><CaretLeftIcon size={20} /></Link>
       <Link href={link(shiftMonth(month, 1))} aria-label={`Ver ${monthName(shiftMonth(month, 1), today)}`} className={arrow} scroll={false}><CaretRightIcon size={20} /></Link>
