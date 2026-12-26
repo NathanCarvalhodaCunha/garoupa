@@ -81,7 +81,6 @@
   --color-danger: var(--danger);
   --color-good: var(--good);
   --color-warn: var(--warn);
-  --radius-note: 4px;
   --radius-control: 8px;
   --radius-panel: 12px;
   --radius-sheet: 18px;
@@ -101,6 +100,19 @@
   --text-3xl--line-height: 1.04;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* No toque, um link ou botão pequeno responde numa área de 44 px de altura, sem crescer na tela. */
+@utility tap {
+  @media (pointer: coarse) {
+    position: relative;
+    &::before { content: ""; position: absolute; inset: 50% -0.25rem auto; height: max(100%, 2.75rem); translate: 0 -50%; }
+  }
+}
+
+/* Onde cada cor do círculo termina. Registradas, as medidas deslizam quando o saldo muda, em vez de pular. */
+@property --cut-1 { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@property --cut-2 { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@property --cut-3 { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
 
 @layer base {
   html {
@@ -134,11 +146,25 @@
 }
 
 @layer components {
+  /* O círculo da garoupa: as cores passam por trás de um molde de linhas (brand/engraving.tsx). */
+  .rosette {
+    -webkit-mask: var(--engraving) center / 100% 100% no-repeat; mask: var(--engraving) center / 100% 100% no-repeat;
+    transition: --cut-1 500ms, --cut-2 500ms, --cut-3 500ms; transition-timing-function: var(--ease-out);
+    animation: ink 800ms var(--ease-out); print-color-adjust: exact; forced-color-adjust: none;
+  }
+  /* O azul da nota de 100 com a tinta clara, nas telas de entrar e na página inicial. As cores de dentro acompanham. */
+  .hundred {
+    background: #0c6a8d; color: var(--ink);
+    --ink: #ffffff; --ink-2: #d3eaf3; --ink-3: rgb(223 241 248 / 0.72); --accent: #dff1f8; --tone: #dff1f8; --c-mico: #f5c73d;
+    --line: rgb(223 241 248 / 0.28); --line-strong: rgb(223 241 248 / 0.55); --well: rgb(3 40 56 / 0.42);
+    --button: #dff1f8; --button-hover: #ffffff; --on-button: #084a63;
+  }
+  [data-theme="dark"] .hundred { background: #0b5876; }
   /* Valores em dinheiro: a mesma família, larga e pesada, como o número de uma cédula. */
   .fig { font-stretch: 118%; font-weight: 700; letter-spacing: -0.012em; white-space: nowrap; }
   .fig-xl { font-stretch: 125%; font-weight: 760; letter-spacing: -0.022em; white-space: nowrap; }
-  /* O número grande da nota encolhe só quando não cabe: cada caractere ocupa até 0,66 da altura da letra. */
-  .fig-fit { font-size: min(var(--size), calc((100cqi - var(--inset)) / (var(--chars) * 0.66))); }
+  /* O número em destaque encolhe só quando não cabe: cada caractere ocupa até 0,66 da altura da letra. */
+  .fig-fit { font-size: min(var(--size), calc(100cqi / (var(--chars) * 0.66))); }
   .col { font-variant-numeric: tabular-nums; }
   /* Valor no meio de uma frase: fica com a letra do texto em volta. */
   .money { white-space: nowrap; }
@@ -181,7 +207,7 @@
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes settle { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
-@keyframes print { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes ink { from { --cut-1: 0%; --cut-2: 0%; --cut-3: 0%; } }
 
 @media (prefers-reduced-motion: reduce) {
   /* "none", e não uma duração mínima: ela daria uma transição a cada elemento, e a troca de tema passaria de pai para filho, quadro a quadro. */

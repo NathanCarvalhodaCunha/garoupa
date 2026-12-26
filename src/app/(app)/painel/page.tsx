@@ -7,7 +7,7 @@ import { EntryList } from "@/components/entry/entry-list";
 import { QuickEntry } from "@/components/entry/quick-entry";
 import { MonthNav } from "@/components/month-nav";
 import { Insights } from "@/components/panel/insights";
-import { MonthNote } from "@/components/panel/month-note";
+import { MonthSummary } from "@/components/panel/month-summary";
 import { SampleNotice, Welcome } from "@/components/panel/welcome";
 import { CategoryBadge, Empty, Money, PageSkeleton, Panel, WalletBadge } from "@/components/ui/basics";
 import { addDays, dateIn, daysInMonth, formatDayMonth, lastDay, maxDate, monthName, monthOf, shiftMonth } from "@/domain/dates";
@@ -80,13 +80,13 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         {/* Numa coluna só, os vencimentos vêm antes do gráfico. */}
         <div className="min-w-0 max-xl:contents xl:space-y-5">
-          <MonthNote outlook={outlook} note={prefs.note} today={today} />
+          <MonthSummary outlook={outlook} note={prefs.note} today={today} />
           <div className="min-w-0 max-xl:order-1"><PaceChart month={month} today={today} entries={entries} history={history} /></div>
         </div>
         <div className="min-w-0 space-y-5">
           <Panel title={current ? "Próximos vencimentos" : "Pendentes"} aside={<Link href="/fixos" className="link">Fixos</Link>}>
             {waiting.length === 0 ? <p className="py-2 text-ink-2">{current ? "Nada vence nos próximos 10 dias." : "Nada pendente neste mês."}</p> : <EntryList entries={waiting.slice(0, 7)} names={names} today={today} showDate />}
-            {waiting.length > 7 && <Link href="/transacoes?situacao=pendentes" className="link mt-2 inline-block text-sm">Ver os {waiting.length}</Link>}
+            {waiting.length > 7 && <Link href="/transacoes?situacao=pendentes" className="link tap mt-2 inline-block text-sm">Ver os {waiting.length}</Link>}
           </Panel>
 
           {insights.length > 0 && <Panel title="Vale olhar"><Insights insights={insights} /></Panel>}

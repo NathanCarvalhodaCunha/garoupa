@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { EngravingDefs } from "@/components/brand/engraving";
+import { Engraving } from "@/components/brand/engraving";
 import { Wordmark } from "@/components/brand/logo";
 import { EntryWindows } from "@/components/entry/windows";
 import { NewButton, SideLinks, SideNav, TabBar, Tabs } from "@/components/shell/nav";
@@ -20,7 +20,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <a href="#conteudo" className="sr-only z-50 rounded-control bg-ink px-4 py-2 text-page focus:not-sr-only focus:fixed focus:top-3 focus:left-3">Pular para o conteúdo</a>
-      <EngravingDefs />
+      <Engraving />
       <div className="lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
         <aside className="no-print sticky top-0 hidden h-dvh flex-col px-4 py-5 lg:flex">
           <div className="mb-4 flex items-center justify-between">

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildInstallments, invoiceMonthFor, invoicePeriod, invoiceStatus } from "@/domain/cards";
 import { planGoal } from "@/domain/goals";
 import { buildLedger, isVariable, tally, tallyBy, type LedgerRecurring, type LedgerTransaction } from "@/domain/ledger";
-import { cumulativeSpending, monthOutlook, noteParts } from "@/domain/outlook";
+import { cumulativeSpending, monthOutlook, monthParts } from "@/domain/outlook";
 import { METHODS } from "@/domain/types";
 
 const card = { closingDay: 28, dueDay: 5 };
@@ -104,7 +104,7 @@ describe("livro-caixa", () => {
       }
       const outlook = monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: null, saved: random(10000) });
       expect(outlook.spent + outlook.upcoming + outlook.saved + outlook.free).toBe(outlook.base);
-      const parts = noteParts(outlook);
+      const parts = monthParts(outlook);
       expect(parts.spent + parts.upcoming + parts.saved + parts.free).toBeCloseTo(1, 9);
     }
   });
@@ -132,7 +132,7 @@ describe("previsão do mês", () => {
   it("usa o teto quando a pessoa define um", () => {
     const o = monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: 100000, saved: 0 });
     expect(o).toMatchObject({ base: 100000, baseSource: "limit", free: -15000, perDay: 0 });
-    expect(noteParts(o).over).toBe(true);
+    expect(monthParts(o).over).toBe(true);
   });
 
   it("mistura o ritmo com o histórico conforme o mês anda", () => {

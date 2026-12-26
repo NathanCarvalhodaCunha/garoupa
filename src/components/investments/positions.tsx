@@ -8,7 +8,7 @@ import { formatMoney } from "@/domain/money";
 import { deleteInvestment, deleteInvestmentEntry } from "@/server/actions/finance";
 import type { InvestmentView } from "@/server/services/investments";
 import type { WalletView } from "@/server/services/wallets";
-import { CaretDownIcon, ChartLineUpIcon, PencilSimpleIcon, PiggyBankIcon, PlusIcon, TrashIcon } from "../icons";
+import { CaretDownIcon, ChartLineUpIcon, PencilSimpleIcon, PlusIcon, TrashIcon, VaultIcon } from "../icons";
 import { Amount, Badge, cx } from "../ui/basics";
 import { Button, IconButton } from "../ui/controls";
 import { Confirm, Dialog, Menu } from "../ui/overlays";
@@ -49,7 +49,7 @@ function Row({ item, accounts, today }: { item: InvestmentView; accounts: Wallet
     <li className="py-3">
       <div className="flex items-center gap-1">
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left">
-          <span className="max-sm:hidden"><Badge icon={item.kind === "savings" ? PiggyBankIcon : ChartLineUpIcon} note={investmentClass(item.kind).note} /></span>
+          <span className="max-sm:hidden"><Badge icon={item.kind === "savings" ? VaultIcon : ChartLineUpIcon} note={investmentClass(item.kind).note} /></span>
           {/* No celular os valores descem para uma linha própria; nome e detalhes ficam com a largura toda. */}
           <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto]">
             <span className="name col-span-2 font-semibold sm:col-span-1">{item.name}</span>

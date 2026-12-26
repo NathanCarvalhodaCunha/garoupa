@@ -13,8 +13,9 @@ export const metadata: Metadata = { title: "Entrar" };
 export default function Page({ searchParams }: PageProps<"/entrar">) {
   return (
     <>
-      <h1 className="mb-6 text-3xl">Entrar</h1>
-      <Suspense fallback={<div className="space-y-5"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-11" /></div>}>
+      <h1 className="text-3xl">Entrar</h1>
+      <p className="mt-2 mb-6 text-ink-2">Veja quanto ainda sobra do mês.</p>
+      <Suspense fallback={<div className="space-y-5"><Skeleton className="h-18" /><Skeleton className="h-18" /><Skeleton className="h-12" /></div>}>
         <Content searchParams={searchParams} />
       </Suspense>
     </>

@@ -21,7 +21,7 @@ export function MonthNav({ month, today, path, params = {}, heading }: {
       {heading ? <h1 className="mr-1 text-2xl">{name}</h1> : <p className="mr-1 text-lg font-semibold">{name}</p>}
       <Link href={link(shiftMonth(month, -1))} aria-label={`Ver ${monthName(shiftMonth(month, -1), today)}`} className={arrow} scroll={false}><CaretLeftIcon size={20} /></Link>
       <Link href={link(shiftMonth(month, 1))} aria-label={`Ver ${monthName(shiftMonth(month, 1), today)}`} className={arrow} scroll={false}><CaretRightIcon size={20} /></Link>
-      {month !== monthOf(today) && <Link href={link(monthOf(today))} className="link ml-2 text-sm">Voltar para este mês</Link>}
+      {month !== monthOf(today) && <Link href={link(monthOf(today))} className="link tap ml-2 text-sm">Voltar para este mês</Link>}
     </div>
   );
 }

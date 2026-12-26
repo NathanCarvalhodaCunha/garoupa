@@ -99,25 +99,25 @@ export function monthOutlook(input: {
   };
 }
 
-export interface NoteParts {
+export interface MonthParts {
   spent: number;
   upcoming: number;
   saved: number;
   free: number;
+  /** Gastou, ou já tem para pagar, mais do que há no mês. */
   over: boolean;
+  /** Falso enquanto nada foi anotado em "o que entra": não existe um total para repartir. */
+  known: boolean;
 }
 
-/** Frações de 0 a 1 que desenham a nota do mês. Sempre somam 1. */
-export function noteParts(outlook: Pick<Outlook, "base" | "spent" | "upcoming" | "saved" | "free">): NoteParts {
+/** Frações de 0 a 1 que desenham o círculo do mês. Sempre somam 1; sem um total para repartir, ele fica todo sem cor. */
+export function monthParts(outlook: Pick<Outlook, "base" | "spent" | "upcoming" | "saved" | "free">): MonthParts {
   const { spent, upcoming, free } = outlook;
   const saved = Math.max(0, outlook.saved);
-  if (outlook.base <= 0 && spent + upcoming + saved === 0) {
-    return { spent: 0, upcoming: 0, saved: 0, free: 1, over: false };
-  }
+  if (outlook.base <= 0) return { spent: 1, upcoming: 0, saved: 0, free: 0, over: false, known: false };
   const whole = Math.max(outlook.base, spent + upcoming + saved);
-  const over = free < 0;
   const parts = { spent: spent / whole, upcoming: upcoming / whole, saved: saved / whole };
-  return { ...parts, free: Math.max(0, 1 - parts.spent - parts.upcoming - parts.saved), over };
+  return { ...parts, free: Math.max(0, 1 - parts.spent - parts.upcoming - parts.saved), over: free < 0, known: true };
 }
 
 /** Gasto acumulado dia a dia, do dia 1 até `until`. */

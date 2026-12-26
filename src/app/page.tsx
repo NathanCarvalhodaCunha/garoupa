@@ -1,21 +1,24 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { EngravingDefs, NOTE_HEIGHT, NOTE_WIDTH } from "@/components/brand/engraving";
-import { Mark, Wordmark } from "@/components/brand/logo";
-import { PlusIcon } from "@/components/icons";
+import { Engraving } from "@/components/brand/engraving";
+import { Wordmark } from "@/components/brand/logo";
+import { Rosette, WHOLE } from "@/components/brand/rosette";
+import { BankIcon, ChartBarIcon, ChartPieSliceIcon, DeviceMobileIcon, EyeSlashIcon, GithubLogoIcon, GlobeIcon, LinkedinLogoIcon, PlusIcon, RepeatIcon, type Icon } from "@/components/icons";
 import { Commands } from "@/components/landing/commands";
-import { NoteDemo } from "@/components/landing/note-demo";
+import { MonthDemo } from "@/components/landing/month-demo";
 import { QuickDemo } from "@/components/landing/quick-demo";
 import { CardScreen, GoalScreen, GrowthScreen, MonthScreen } from "@/components/landing/screens";
 import { cx } from "@/components/ui/basics";
 import { ButtonLink } from "@/components/ui/controls";
 import { env } from "@/server/env";
 import { getSession } from "@/server/session";
-import { REPOSITORY } from "@/site";
+import { CREATOR, HUNDRED, REPOSITORY, SLOGAN } from "@/site";
 
-export const metadata: Metadata = { title: { absolute: "Garoupa: controle financeiro pessoal de código aberto" }, alternates: { canonical: "/" } };
+export const metadata: Metadata = { title: { absolute: "Garoupa: controle financeiro pessoal de código aberto" }, alternates: { canonical: "/" }, authors: [{ name: CREATOR.name, url: CREATOR.portfolio }], creator: CREATOR.name };
+export const viewport: Viewport = { themeColor: HUNDRED };
 
 const WRAP = "mx-auto w-full max-w-[78rem] px-5 sm:px-8";
 
@@ -32,8 +35,8 @@ async function Enter({ nav }: { nav?: boolean }) {
 // No topo de um celular os dois não cabem ao lado da marca. Fica "Entrar"; "Criar conta" está logo abaixo, no começo da página.
 const Doors = ({ nav, open = true }: { nav?: boolean; open?: boolean }) => (
   <>
-    {nav && <ButtonLink look="plain" href="/entrar" className="max-[27rem]:-mr-4">Entrar</ButtonLink>}
-    {open ? <ButtonLink href="/cadastrar" className={nav ? "max-[27rem]:hidden" : undefined}>Criar conta</ButtonLink> : !nav && <ButtonLink href="/entrar">Entrar</ButtonLink>}
+    {nav && <ButtonLink look="plain" href="/entrar" className="max-sm:-mr-2 max-sm:px-2">Entrar</ButtonLink>}
+    {open ? <ButtonLink href="/cadastrar" className={nav ? "max-sm:hidden" : undefined}>Criar conta</ButtonLink> : !nav && <ButtonLink href="/entrar">Entrar</ButtonLink>}
   </>
 );
 
@@ -53,6 +56,15 @@ function Section({ id, title, children, about, className }: { id?: string; title
   );
 }
 
+const MORE: Array<{ icon: Icon; name: string; text: string }> = [
+  { icon: RepeatIcon, name: "Contas e receitas fixas", text: "O que entra e sai todo mês já aparece lançado, com um calendário do que vence." },
+  { icon: ChartPieSliceIcon, name: "Orçamento", text: "Um limite para cada categoria, com aviso quando estiver chegando nele." },
+  { icon: ChartBarIcon, name: "Análises", text: "Quanto entrou e saiu, o que mais pesa e o que já está comprometido nos próximos meses." },
+  { icon: BankIcon, name: "Taxas do Banco Central", text: "O CDI e a inflação vêm da fonte, então o rendimento dos investimentos se atualiza sozinho." },
+  { icon: EyeSlashIcon, name: "Valores escondidos", text: "Um toque borra todos os números, para abrir o painel em público." },
+  { icon: DeviceMobileIcon, name: "Celular e computador", text: "Abre no navegador, vira um ícone na tela inicial e tem tema claro e escuro." },
+];
+
 const QUESTIONS: Array<[string, ReactNode]> = [
   ["Quanto custa?", "Nada. Não existe plano pago nem anúncio."],
   ["Ele se conecta ao meu banco?", "Não. Você anota os gastos ou importa o extrato em OFX ou CSV, que o próprio banco deixa baixar. Por isso o Garoupa nunca pede a senha do banco."],
@@ -64,31 +76,35 @@ const QUESTIONS: Array<[string, ReactNode]> = [
 export default function Page() {
   return (
     <div data-demo className="overflow-x-clip">
-      <EngravingDefs />
+      <Engraving fine />
       <a href="#conteudo" className="sr-only rounded-control bg-ink px-4 py-3 font-semibold text-page focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-10">Pular para o conteúdo</a>
-      <header className={cx(WRAP, "flex items-center gap-x-7 py-4")}>
-        <Link href="/" aria-label="Garoupa, página inicial" className="rounded-control"><Wordmark /></Link>
-        <nav aria-label="Nesta página" className="mr-auto ml-4 hidden gap-6 font-semibold text-ink-2 md:flex">
-          <a href="#recursos" className="hover:text-ink">Recursos</a>
-          <a href="#codigo" className="hover:text-ink">Código aberto</a>
-          <a href="#perguntas" className="hover:text-ink">Perguntas</a>
-        </nav>
-        <div className="ml-auto flex items-center gap-1 md:ml-0"><Access nav /></div>
+      <header className="hundred">
+        <div className={cx(WRAP, "flex items-center gap-x-2 py-4 sm:gap-x-7")}>
+          <Link href="/" aria-label="Garoupa, página inicial" className="flex rounded-control"><Wordmark /></Link>
+          {/* No celular e no tablet, das abas só cabe a de quem criou. As outras partes estão logo abaixo, na mesma página. */}
+          <nav aria-label="Nesta página" className="ml-auto flex gap-6 font-semibold whitespace-nowrap text-ink-2 lg:mr-auto lg:ml-4 [&_a]:tap">
+            <a href="#recursos" className="hover:text-ink max-lg:hidden">Recursos</a>
+            <a href="#codigo" className="hover:text-ink max-lg:hidden">Código aberto</a>
+            <a href="#perguntas" className="hover:text-ink max-lg:hidden">Perguntas</a>
+            <a href="#quem-criou" className="hover:text-ink max-[21rem]:hidden">Quem criou</a>
+          </nav>
+          <div className="flex items-center gap-1"><Access nav /></div>
+        </div>
       </header>
 
       <main id="conteudo">
-        <section className={cx(WRAP, "pt-8 pb-16 sm:pt-12 sm:pb-24")}>
-          <div className="mb-8 grid items-end gap-x-12 gap-y-6 sm:mb-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-            <h1 className="text-[clamp(2.15rem,1.2rem+4.2vw,4.4rem)] leading-[0.98] tracking-[-0.02em]">Controle financeiro que mostra quanto sobra do mês</h1>
-            <div>
-              <p className="max-w-[44ch] text-lg">Renda, contas fixas, cartões, metas e investimentos num lugar só. Gratuito, de código aberto e sem pedir a senha do seu banco.</p>
-              <div className="mt-5 flex flex-wrap gap-x-5 gap-y-1"><Access /><a href="#codigo" className="inline-flex min-h-11 items-center md:min-h-10"><span className="link">Rodar no meu computador</span></a></div>
+        <section className="hundred">
+          <div className={cx(WRAP, "grid gap-x-14 gap-y-10 pt-6 pb-14 sm:pt-10 sm:pb-20 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] short:pt-4 short:pb-10")}>
+            <div className="lg:self-end">
+              <h1 className="text-[clamp(2.15rem,1rem+3.6vw,4rem)] leading-[1] tracking-[-0.02em] short:lg:text-5xl">Controle financeiro que mostra quanto sobra do mês</h1>
+              <p className="mt-5 max-w-[50ch] text-lg text-ink-2">Renda, contas fixas, cartões, metas e investimentos num lugar só. Gratuito, de código aberto e sem pedir a senha do seu banco.</p>
+              <div className="mt-6 flex flex-wrap gap-x-5 gap-y-1"><Access /><a href="#codigo" className="inline-flex min-h-11 items-center md:pointer-fine:min-h-10"><span className="link">Rodar no meu computador</span></a></div>
             </div>
+            <MonthDemo />
           </div>
-          <NoteDemo />
         </section>
 
-        <Section id="recursos" title="O mês inteiro numa tela" about="O que vence, o que já saiu e se você está gastando mais rápido do que costuma." className="bg-[color-mix(in_oklab,var(--c-garoupa)_22%,var(--page))]">
+        <Section id="recursos" title="O mês inteiro numa tela" about="O que vence, o que já saiu e se você está gastando mais rápido do que costuma.">
           <MonthScreen />
         </Section>
 
@@ -114,11 +130,25 @@ export default function Page() {
           </div>
         </section>
 
-        <Section title="Metas e investimentos" about="A nota de cada meta vai sendo impressa conforme você guarda. Nos investimentos, o rendimento já vem com o imposto descontado." className="bg-surface">
+        <Section title="Metas e investimentos" about="O círculo de cada meta ganha cor conforme você guarda. Nos investimentos, o rendimento já vem com o imposto descontado." className="bg-surface">
           <div className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] [&>div]:bg-page"><GoalScreen /><GrowthScreen /></div>
         </Section>
 
-        <section id="codigo" className="bg-[#0c2230] py-16 text-[#e6f0f3] sm:py-24">
+        <section className="py-16 sm:py-24">
+          <div className={cx(WRAP, "grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)]")}>
+            <h2 className="text-[clamp(1.75rem,1.2rem+2.4vw,3.1rem)] leading-[1.04]">O que mais vem junto</h2>
+            <dl className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+              {MORE.map(({ icon: Glyph, name, text }) => (
+                <div key={name} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
+                  <Glyph size={26} className="mt-0.5 text-accent" aria-hidden />
+                  <div><dt className="text-lg font-bold">{name}</dt><dd className="mt-1 max-w-[42ch] text-ink-2">{text}</dd></div>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section id="codigo" className="bg-[#0c2230] py-16 text-[#e6f0f3] sm:py-24 dark:bg-[#071720]">
           <div className={cx(WRAP, "grid grid-cols-[minmax(0,1fr)] gap-x-16 gap-y-10 lg:grid-cols-2")}>
             <div>
               <h2 className="text-[clamp(1.75rem,1.2rem+2.4vw,3.1rem)] leading-[1.04]">Código aberto, no seu computador se quiser</h2>
@@ -147,13 +177,35 @@ export default function Page() {
           </div>
         </section>
 
-        <section className="relative isolate overflow-hidden bg-[color-mix(in_oklab,var(--c-garoupa)_30%,var(--surface))]">
-          <div aria-hidden className="absolute inset-0 -z-10 text-(--c-garoupa) mask-[linear-gradient(to_right,rgb(0_0_0/0.12),#000_70%)]">
-            <svg viewBox={`0 0 ${NOTE_WIDTH} ${NOTE_HEIGHT}`} preserveAspectRatio="xMaxYMid slice" className="absolute inset-0 size-full"><use href="#g-note" /><foreignObject x="506" y="118" width="100" height="64"><Mark className="size-full" /></foreignObject></svg>
+        <section id="quem-criou" className="grid bg-surface py-16 sm:py-24 lg:min-h-[min(100dvh,56rem)] lg:content-center">
+          <div className={cx(WRAP, "grid items-center gap-x-12 gap-y-8 sm:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-20")}>
+            <Rosette fine note="garoupa" parts={WHOLE} label={`Foto de ${CREATOR.name}`} className="w-60 sm:w-64 lg:w-[27rem]">
+              <span className="fig absolute inset-[17%] grid place-items-center overflow-hidden rounded-full bg-page text-5xl text-(--tone) lg:text-7xl">
+                {CREATOR.initials}
+                <Image src={CREATOR.photo} alt="" fill sizes="(min-width: 64rem) 18rem, 11rem" className="object-cover" />
+              </span>
+            </Rosette>
+            <div>
+              <h2 className="text-[clamp(1.75rem,1.2rem+2.4vw,3.1rem)] leading-[1.04]">Quem criou o Garoupa</h2>
+              <p className="mt-5 text-2xl font-bold">{CREATOR.name}</p>
+              <p className="mt-1 text-lg text-ink-2">Desenvolvimento de sistemas, em Atibaia, SP</p>
+              <p className="mt-5 max-w-[52ch] text-lg text-ink-2">Fez o Garoupa para organizar as contas de casa, com um usuário para cada pessoa da família. Depois abriu o código, para qualquer um usar, estudar e melhorar.</p>
+              <div className="mt-7 flex flex-wrap gap-3 max-sm:*:grow">
+                <ButtonLink rel="author" href={CREATOR.portfolio}><GlobeIcon size={20} aria-hidden />Portfólio</ButtonLink>
+                <ButtonLink rel="author" look="quiet" href={CREATOR.linkedin}><LinkedinLogoIcon size={20} aria-hidden />LinkedIn</ButtonLink>
+                <ButtonLink rel="author" look="quiet" href={CREATOR.github}><GithubLogoIcon size={20} aria-hidden />GitHub</ButtonLink>
+              </div>
+            </div>
           </div>
-          <div className={cx(WRAP, "py-24 sm:py-36")}>
-            <h2 className="max-w-[16ch] text-[clamp(2rem,1.2rem+4vw,4.4rem)] leading-[1] tracking-[-0.02em] [font-stretch:118%]">O porquinho guarda moeda. A garoupa mora na nota de cem.</h2>
-            <div className="mt-8 flex flex-wrap gap-3"><Access /></div>
+        </section>
+
+        <section className="hundred">
+          <div className={cx(WRAP, "grid items-center gap-x-16 gap-y-9 py-16 max-lg:justify-items-center max-lg:text-center sm:py-24 lg:grid-cols-[minmax(0,1fr)_auto]")}>
+            <div>
+              <h2 className="max-w-[19ch] text-[clamp(2rem,1.2rem+3.4vw,4rem)] leading-[1.02] tracking-[-0.02em]">{SLOGAN}</h2>
+              <div className="mt-8 flex flex-wrap gap-3 max-lg:justify-center"><Access /></div>
+            </div>
+            <Rosette fine parts={WHOLE} className="w-56 max-lg:order-first sm:w-72 lg:w-96" />
           </div>
         </section>
       </main>
@@ -162,6 +214,7 @@ export default function Page() {
         <p className="mr-auto">Garoupa, código aberto sob a licença MIT</p>
         <Link href="/entrar" className="inline-flex min-h-11 items-center hover:text-ink">Entrar</Link>
         <a href="#codigo" className="inline-flex min-h-11 items-center hover:text-ink">Rodar o seu</a>
+        <a href="#quem-criou" className="inline-flex min-h-11 items-center hover:text-ink">Quem criou</a>
         {REPOSITORY && <a href={REPOSITORY} className="inline-flex min-h-11 items-center hover:text-ink">Código no GitHub</a>}
       </footer>
     </div>

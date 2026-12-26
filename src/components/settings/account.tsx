@@ -49,7 +49,7 @@ export function LookForm({ note }: { note: Note }) {
   return (
     <div className="space-y-5">
       <div><p className="mb-1 text-sm font-semibold">Tema</p><Segmented label="Tema" value={theme} options={THEMES} onChange={(next: Theme) => setTheme(next)} className="max-w-sm" /></div>
-      <NotePicker label="Cor da nota do mês" value={color} onChange={(next) => { setColor(next); run(() => savePreferences({ note: next })); }} />
+      <NotePicker label="Cor do círculo do mês" value={color} onChange={(next) => { setColor(next); run(() => savePreferences({ note: next })); }} />
       <Switch checked={hidden} onChange={setHidden} label="Esconder valores" hint="Borra os números neste aparelho, para abrir em público." />
     </div>
   );

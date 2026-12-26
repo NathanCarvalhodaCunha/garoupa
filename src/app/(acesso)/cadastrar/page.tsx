@@ -12,8 +12,9 @@ export const metadata: Metadata = { title: "Criar conta" };
 export default function Page() {
   return (
     <>
-      <h1 className="mb-6 text-3xl">Criar conta</h1>
-      <Suspense fallback={<div className="space-y-5"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-11" /></div>}>
+      <h1 className="text-3xl">Criar conta</h1>
+      <p className="mt-2 mb-6 text-ink-2">É grátis e não pede a senha do seu banco.</p>
+      <Suspense fallback={<div className="space-y-5"><Skeleton className="h-18" /><Skeleton className="h-22" /><Skeleton className="h-22" /><Skeleton className="h-12" /></div>}>
         <Content />
       </Suspense>
     </>

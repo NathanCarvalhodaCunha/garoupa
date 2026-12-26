@@ -41,8 +41,8 @@ async function Content() {
       <PageHeader title="Ajustes" />
       <Section title="Você"><ProfileForm key={user.name} name={user.name} email={user.email} /></Section>
       <Section title="Aparência"><LookForm note={prefs.note} /></Section>
-      <Section title="Teto do mês" about="De onde sai o tamanho da nota.">
-        <p>{prefs.monthlyLimit ? <>Seu teto é <strong className="fig">{formatMoney(prefs.monthlyLimit)}</strong>.</> : "A nota do mês vale tudo que entra."} <Link className="link" href="/orcamento">Mudar no orçamento</Link></p>
+      <Section title="Teto do mês" about="Quanto vale o círculo do mês, no Painel.">
+        <p>{prefs.monthlyLimit ? <>Seu teto é <strong className="fig">{formatMoney(prefs.monthlyLimit)}</strong>.</> : "O círculo vale tudo que entra."} <Link className="link" href="/orcamento">Mudar no orçamento</Link></p>
       </Section>
       <Section title="Senha" about="Trocar a senha desconecta os outros aparelhos."><PasswordForm /></Section>
       <Section title="Aparelhos conectados">

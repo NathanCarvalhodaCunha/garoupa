@@ -89,7 +89,7 @@ export function Filters({ values, categories, wallets, children }: {
       </form>
       <div aria-busy={pending} className={cx("transition-opacity duration-150", pending && "opacity-55")}>
         {active && (
-          <button type="button" className="link mb-4 text-sm" onClick={() => { setText(""); go({ busca: undefined, tipo: undefined, categoria: undefined, conta: undefined, situacao: undefined }); }}>
+          <button type="button" className="link tap mb-4 text-sm" onClick={() => { setText(""); go({ busca: undefined, tipo: undefined, categoria: undefined, conta: undefined, situacao: undefined }); }}>
             Limpar filtros
           </button>
         )}

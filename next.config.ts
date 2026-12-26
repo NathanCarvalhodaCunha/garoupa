@@ -22,6 +22,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // O botão flutuante do modo de desenvolvimento cobria a barra de baixo no celular. Os erros continuam aparecendo.
   devIndicators: false,
+  // Só a foto de quem criou o Garoupa. O servidor busca e entrega, e o navegador de quem visita não fala com o GitHub.
+  images: { remotePatterns: [new URL("https://avatars.githubusercontent.com/u/163904847")], minimumCacheTTL: 86400 },
   // Um extrato longo e uma cópia completa passam do limite padrão de 1 MB.
   experimental: { serverActions: { bodySizeLimit: "10mb" } },
   serverExternalPackages: ["@electric-sql/pglite"],

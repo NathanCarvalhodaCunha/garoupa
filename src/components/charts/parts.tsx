@@ -100,7 +100,7 @@ export function Plot({ ticks, min, max, height, children, xLabels, handlers, lab
 export function DataTable({ head, rows }: { head: string[]; rows: Array<[string, ...Array<number | null>]> }) {
   return (
     <details className="mt-3 text-sm">
-      <summary className="w-fit rounded-control py-1 text-ink-2 underline decoration-line-strong underline-offset-3">Ver em tabela</summary>
+      <summary className="tap w-fit rounded-control py-1 text-ink-2 underline decoration-line-strong underline-offset-3">Ver em tabela</summary>
       <div className="mt-2 max-h-80 overflow-auto">
         <table className="w-full min-w-max">
           <thead>

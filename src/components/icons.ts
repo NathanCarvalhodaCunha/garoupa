@@ -40,6 +40,7 @@ import { GasPumpIcon } from "@phosphor-icons/react/dist/ssr/GasPump";
 import { GearSixIcon } from "@phosphor-icons/react/dist/ssr/GearSix";
 import { GiftIcon } from "@phosphor-icons/react/dist/ssr/Gift";
 import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr/GithubLogo";
+import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import { GraduationCapIcon } from "@phosphor-icons/react/dist/ssr/GraduationCap";
 import { HammerIcon } from "@phosphor-icons/react/dist/ssr/Hammer";
 import { HandHeartIcon } from "@phosphor-icons/react/dist/ssr/HandHeart";
@@ -51,6 +52,7 @@ import { InfoIcon } from "@phosphor-icons/react/dist/ssr/Info";
 import { KeyIcon } from "@phosphor-icons/react/dist/ssr/Key";
 import { LaptopIcon } from "@phosphor-icons/react/dist/ssr/Laptop";
 import { LightningIcon } from "@phosphor-icons/react/dist/ssr/Lightning";
+import { LinkedinLogoIcon } from "@phosphor-icons/react/dist/ssr/LinkedinLogo";
 import { ListBulletsIcon } from "@phosphor-icons/react/dist/ssr/ListBullets";
 import { LockSimpleIcon } from "@phosphor-icons/react/dist/ssr/LockSimple";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
@@ -62,7 +64,6 @@ import { MusicNotesIcon } from "@phosphor-icons/react/dist/ssr/MusicNotes";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { PawPrintIcon } from "@phosphor-icons/react/dist/ssr/PawPrint";
 import { PencilSimpleIcon } from "@phosphor-icons/react/dist/ssr/PencilSimple";
-import { PiggyBankIcon } from "@phosphor-icons/react/dist/ssr/PiggyBank";
 import { PillIcon } from "@phosphor-icons/react/dist/ssr/Pill";
 import { PlayIcon } from "@phosphor-icons/react/dist/ssr/Play";
 import { PlugIcon } from "@phosphor-icons/react/dist/ssr/Plug";
@@ -83,6 +84,7 @@ import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";
 import { UmbrellaIcon } from "@phosphor-icons/react/dist/ssr/Umbrella";
 import { UploadSimpleIcon } from "@phosphor-icons/react/dist/ssr/UploadSimple";
 import { UserIcon } from "@phosphor-icons/react/dist/ssr/User";
+import { VaultIcon } from "@phosphor-icons/react/dist/ssr/Vault";
 import { WalletIcon } from "@phosphor-icons/react/dist/ssr/Wallet";
 import { WarningIcon } from "@phosphor-icons/react/dist/ssr/Warning";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
@@ -106,6 +108,7 @@ export {
   CheckIcon,
   CheckCircleIcon,
   CreditCardIcon,
+  DeviceMobileIcon,
   DotsThreeIcon,
   DownloadSimpleIcon,
   EyeIcon,
@@ -113,9 +116,11 @@ export {
   FunctionIcon,
   GearSixIcon,
   GithubLogoIcon,
+  GlobeIcon,
   HouseIcon,
   InfoIcon,
   LightningIcon,
+  LinkedinLogoIcon,
   ListBulletsIcon,
   LockSimpleIcon,
   MagnifyingGlassIcon,
@@ -124,7 +129,6 @@ export {
   MoonIcon,
   PauseIcon,
   PencilSimpleIcon,
-  PiggyBankIcon,
   PlayIcon,
   PlusIcon,
   RepeatIcon,
@@ -138,6 +142,7 @@ export {
   TrashIcon,
   UploadSimpleIcon,
   UserIcon,
+  VaultIcon,
   WalletIcon,
   WarningIcon,
   XIcon,

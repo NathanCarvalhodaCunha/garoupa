@@ -6,9 +6,9 @@ import { formatDate, monthName, monthOf, shortDay } from "@/domain/dates";
 import { formatMoney, formatPercent } from "@/domain/money";
 import { deleteGoal, deleteGoalEntry } from "@/server/actions/finance";
 import type { GoalView } from "@/server/services/goals";
-import { Banknote, NoteAmount } from "../brand/note";
+import { Rosette } from "../brand/rosette";
 import { ListBulletsIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "../icons";
-import { Amount, cx, WithAmounts } from "../ui/basics";
+import { Amount, BigMoney, cx, WithAmounts } from "../ui/basics";
 import { Button, ButtonLink, IconButton } from "../ui/controls";
 import { Confirm, Dialog, Menu } from "../ui/overlays";
 import { useRun } from "../use-save";
@@ -47,20 +47,21 @@ export function GoalCard({ goal, investments, today }: { goal: GoalView; investm
   const { saved, target, progress, done } = goal.plan;
   const linked = goal.investmentId !== null;
   return (
-    <article aria-label={goal.name}>
-      <Banknote
-        note={goal.color} className="h-40 sm:h-44" label={`${formatPercent(progress, 0)} da nota de ${goal.name} já está impressa`}
-        parts={[{ ink: "free", share: progress }, { ink: "gone", share: 1 - progress }]}
-      >
-        <div className="flex h-full flex-col p-5">
-          <h2 className="name max-w-[85%] shrink-0 text-lg [-webkit-line-clamp:2]">{goal.name}</h2>
-          <NoteAmount value={saved} className="mt-auto pt-1.5 [--inset:2.5rem] [--size:var(--text-3xl)]" />
-          <p className="mt-1.5">de <Amount value={target} />, {formatPercent(progress, 0)}</p>
+    <article aria-label={goal.name} className="flex flex-col rounded-panel bg-surface p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-4">
+        <div className="@container min-w-0 flex-1">
+          <h2 className="name text-lg [-webkit-line-clamp:2]">{goal.name}</h2>
+          <BigMoney value={saved} className="mt-2 [--size:var(--text-3xl)]" />
+          <p className="mt-1.5 text-ink-2">de <Amount value={target} />, {formatPercent(progress, 0)}</p>
         </div>
-      </Banknote>
-      <p className={cx("mt-3 max-w-[60ch]", done && "font-semibold")}><WithAmounts text={advice(goal, today)} /></p>
-      {linked && <p className="mt-1 text-sm text-ink-2">Acompanha o investimento {goal.investmentName}.</p>}
-      <div className="mt-3 flex items-center gap-2">
+        <Rosette
+          note={goal.color} className="w-24 shrink-0 min-[24rem]:w-28 lg:w-32" label={`${formatPercent(progress, 0)} da meta ${goal.name}`}
+          parts={[{ ink: "free", share: progress }, { ink: "gone", share: 1 - progress }]}
+        />
+      </div>
+      <p className={cx("mt-3 mb-4 max-w-[60ch]", done && "font-semibold")}><WithAmounts text={advice(goal, today)} /></p>
+      {linked && <p className="-mt-3 mb-4 text-sm text-ink-2">Acompanha o investimento {goal.investmentName}.</p>}
+      <div className="mt-auto flex items-center gap-2">
         {linked ? <ButtonLink look="quiet" size="sm" href="/investimentos">Ver investimento</ButtonLink> : (
           <>
             <Button size="sm" onClick={() => setOpen("put")}>Guardar</Button>

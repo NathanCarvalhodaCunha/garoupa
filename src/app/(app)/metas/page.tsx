@@ -48,7 +48,7 @@ async function Content() {
   if (goals.length === 0) {
     return (
       <>
-        <PageHeader title="Metas" lead="Cada meta é uma nota que vai sendo impressa conforme você guarda."><NewGoal investments={investments} today={today} /></PageHeader>
+        <PageHeader title="Metas" lead="Cada meta é um círculo que ganha cor conforme você guarda."><NewGoal investments={investments} today={today} /></PageHeader>
         <div className="space-y-5">
           {suggestion}
           <Panel title="Ou comece por uma destas">
@@ -68,10 +68,10 @@ async function Content() {
           ? <> <strong className="text-danger">Você separou <Amount value={apart} />, mas suas contas somam <Amount value={cash} />.</strong></>
           : <> Dos <Money value={cash} className="text-ink" /> das suas contas, <Money value={apart} className="text-ink" /> já têm destino.</>)}
       </p>
-      <div className="grid gap-x-6 gap-y-9 md:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2">
         {goals.map((goal) => <GoalCard key={goal.id} goal={goal} investments={investments} today={today} />)}
       </div>
-      {suggestion && <div className="mt-9">{suggestion}</div>}
+      {suggestion && <div className="mt-5">{suggestion}</div>}
     </>
   );
 }

@@ -32,8 +32,10 @@ export const viewport: Viewport = {
 /**
  * Aplica o tema e o "esconder valores" antes da primeira pintura, para nada piscar.
  * A cor da barra do navegador acompanha o tema escolhido no Garoupa, que pode não ser o do aparelho.
+ * Uma tela que começa com outra cor diz qual é em `viewport`, e a barra vai atrás. Vale a primeira etiqueta da página,
+ * que é esta; o "property" impede o React de tomá-la por uma das dele e tirá-la ao trocar de tela.
  */
-const BOOT = `(function(){var r=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)"),b=document.createElement("meta");b.name="theme-color";document.head.prepend(b);new MutationObserver(p).observe(r,{attributeFilter:["data-theme"]});function p(){b.content=r.dataset.theme==="dark"?"#0c2230":"#dbe8ed"}function s(){var t=null;try{t=localStorage.getItem("tema")}catch(e){}r.dataset.theme=t==="dark"||t==="light"?t:m.matches?"dark":"light";p()}s();m.addEventListener("change",s);try{if(localStorage.getItem("valores")==="ocultos")r.dataset.private=""}catch(e){}})()`;
+const BOOT = `(function(){var r=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)"),b=document.createElement("meta"),o=new MutationObserver(p);b.name="theme-color";b.setAttribute("property","tema");document.head.prepend(b);o.observe(r,{attributeFilter:["data-theme"]});o.observe(document.head,{childList:true});function p(){var d=r.dataset.theme==="dark",x=[].find.call(document.querySelectorAll('meta[name="theme-color"]'),function(e){return e!==b&&/dark/.test(e.media)===d});b.content=x?x.content:d?"#0c2230":"#dbe8ed";if(document.head.firstChild!==b)document.head.prepend(b)}function s(){var t=null;try{t=localStorage.getItem("tema")}catch(e){}r.dataset.theme=t==="dark"||t==="light"?t:m.matches?"dark":"light";p()}s();m.addEventListener("change",s);try{if(localStorage.getItem("valores")==="ocultos")r.dataset.private=""}catch(e){}})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

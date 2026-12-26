@@ -51,7 +51,7 @@ export function GoalForm({ goal, draft, investments, today, onDone }: {
           )}
         </Field>
       )}
-      <NotePicker value={color} onChange={setColor} label="Cor da nota" />
+      <NotePicker value={color} onChange={setColor} label="Cor do círculo" />
       <FormError>{form.error}</FormError>
       <DialogActions>
         <Button look="plain" onClick={onDone}>Cancelar</Button>

@@ -12,7 +12,7 @@ export function Mark({ className, title }: { className?: string; title?: string 
 
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={className ?? "inline-flex items-center gap-2"}>
+    <span className={className ?? "tap inline-flex items-center gap-2"}>
       <Mark className="h-7 w-auto text-accent" />
       <span className="text-xl leading-none font-bold tracking-[-0.03em] [font-stretch:118%]">Garoupa</span>
     </span>

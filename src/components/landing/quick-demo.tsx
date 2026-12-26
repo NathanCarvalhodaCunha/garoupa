@@ -40,14 +40,17 @@ export function QuickDemo() {
 
   return (
     <div className="grid gap-5 lg:gap-6">
-      <input
-        aria-label="Escreva um gasto para ver como o Garoupa entende" aria-describedby="demo-lida" autoComplete="off" spellCheck={false}
-        className="w-full border-b-2 border-line-strong bg-transparent py-2 text-[clamp(1.35rem,1rem+2vw,2.4375rem)] font-semibold tracking-[-0.01em] outline-none focus-visible:border-accent"
-        value={text} onChange={(event) => write(event.target.value)}
-      />
+      <div>
+        <label htmlFor="demo-frase" className="font-semibold text-ink-2">Experimente escrever um gasto</label>
+        <input
+          id="demo-frase" aria-describedby="demo-lida" autoComplete="off" spellCheck={false}
+          className="w-full border-b-2 border-line-strong bg-transparent py-2 text-[clamp(1.35rem,1rem+2vw,2.4375rem)] font-semibold tracking-[-0.01em] outline-none focus-visible:border-accent"
+          value={text} onChange={(event) => write(event.target.value)}
+        />
+      </div>
       <div className="flex flex-wrap gap-2">
         {EXAMPLES.map((example) => (
-          <button key={example} type="button" aria-pressed={example === text} onClick={() => write(example)} className={cx("min-h-10 rounded-control px-3 text-left text-sm transition-colors duration-150", example === text ? "bg-ink text-page" : "bg-well text-ink-2 hover:text-ink")}>{example}</button>
+          <button key={example} type="button" aria-pressed={example === text} onClick={() => write(example)} className={cx("min-h-11 rounded-control md:pointer-fine:min-h-10 px-3 text-left text-sm transition-colors duration-150", example === text ? "bg-ink text-page" : "bg-well text-ink-2 hover:text-ink")}>{example}</button>
         ))}
       </div>
       <div id="demo-lida" aria-live="polite" className="mt-2 min-h-44 sm:min-h-32">

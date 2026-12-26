@@ -1,6 +1,6 @@
 import { formatMoney, type Cents } from "@/domain/money";
 import type { Note, WalletKind } from "@/domain/types";
-import { BankIcon, CATEGORY_ICONS, CreditCardIcon, MoneyIcon, PiggyBankIcon, TicketIcon, type Icon } from "../icons";
+import { BankIcon, CATEGORY_ICONS, CreditCardIcon, MoneyIcon, TicketIcon, VaultIcon, type Icon } from "../icons";
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
 
@@ -9,6 +9,12 @@ export const tone = (note: Note) => ({ "--tone": `var(--c-${note})` }) as React.
 
 export function Money({ value, whole, sign, className }: { value: Cents; whole?: boolean; sign?: boolean; className?: string }) {
   return <span className={cx("fig", className)}>{formatMoney(value, { whole, sign })}</span>;
+}
+
+/** O valor em destaque de um quadro. `className` define o tamanho (--size), e quem está em volta precisa ser um @container. */
+export function BigMoney({ value, className }: { value: Cents; className: string }) {
+  const text = formatMoney(value);
+  return <p className={cx("fig-xl fig-fit leading-none", className)} style={{ "--chars": text.length } as React.CSSProperties}>{text}</p>;
 }
 
 /** Valor no meio de uma frase. Não chama atenção, mas também some em "Esconder valores". */
@@ -26,7 +32,7 @@ export function Panel({ title, aside, children, className, id }: {
       {title && (
         <header className="mb-3 flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h2 className="text-lg">{title}</h2>
-          {aside && <div className="text-sm text-ink-2">{aside}</div>}
+          {aside && <div className="text-sm text-ink-2 [&_a]:tap">{aside}</div>}
         </header>
       )}
       {children}
@@ -78,7 +84,7 @@ export const CategoryBadge = ({ category, size }: { category: { icon: string; co
 );
 
 export const WALLET_ICONS: Record<WalletKind, Icon> = {
-  checking: BankIcon, savings: PiggyBankIcon, cash: MoneyIcon, benefit: TicketIcon, credit_card: CreditCardIcon,
+  checking: BankIcon, savings: VaultIcon, cash: MoneyIcon, benefit: TicketIcon, credit_card: CreditCardIcon,
 };
 
 export const WalletBadge = ({ wallet, size }: { wallet: { kind: WalletKind; color: Note }; size?: "sm" | "md" }) => (

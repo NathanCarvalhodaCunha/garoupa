@@ -69,7 +69,7 @@ async function Content() {
               <Panel key={card.id}>
                 <div className="flex items-center gap-3">
                   <WalletBadge wallet={card} />
-                  <h2 className="name min-w-0 flex-1 text-lg"><Link href={`/contas/${card.id}`} className="hover:underline">{card.name}</Link></h2>
+                  <h2 className="min-w-0 flex-1 text-lg"><Link href={`/contas/${card.id}`} className="tap inline-block max-w-full hover:underline"><span className="name">{card.name}</span></Link></h2>
                   <WalletMenu wallet={card} />
                 </div>
                 {current ? (
@@ -81,7 +81,7 @@ async function Content() {
                     </div>
                     <div className="flex gap-2">
                       {current.left > 0 && <PayInvoice small cardId={card.id} amount={current.left} month={current.period.month} from={payer} />}
-                      <Link href={`/contas/${card.id}`} className="link self-center px-1 text-sm">Ver faturas</Link>
+                      <Link href={`/contas/${card.id}`} className="link tap self-center px-1 text-sm">Ver faturas</Link>
                     </div>
                   </div>
                 ) : <p className="mt-3 text-ink-2">Nenhuma compra ainda.</p>}

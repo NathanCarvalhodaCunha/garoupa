@@ -35,7 +35,7 @@ export function BudgetList({ rows, categories, elapsed, daysLeft }: {
           const left = budget === null ? 0 : budget - spent;
           return (
             <li key={category.id} className="flex items-center gap-2 py-3">
-              <button type="button" onClick={() => setEditing(row)} className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left">
+              <button type="button" onClick={() => setEditing(row)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-control text-left">
                 <CategoryBadge category={category} />
                 <span className="min-w-0 flex-1">
                   <span className="name-row">
@@ -78,7 +78,7 @@ export function NewCategory({ kind, look }: { kind?: "expense" | "income"; look?
 
 const SOURCES = [{ value: "income", label: "O que entra" }, { value: "limit", label: "Um teto meu" }] as const;
 
-/** De onde sai o tamanho da nota do mês. */
+/** Quanto vale o círculo do mês: tudo que entra, ou um teto. */
 export function MonthlyLimit({ limit, income }: { limit: Cents | null; income: Cents }) {
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<"income" | "limit">(limit === null ? "income" : "limit");
@@ -97,7 +97,7 @@ export function MonthlyLimit({ limit, income }: { limit: Cents | null; income: C
           }}
         >
           <Segmented label="Base do mês" value={source} options={SOURCES} onChange={setSource} />
-          {source === "income" ? <p className="text-ink-2">A nota do mês vale tudo que entra: hoje, <Amount value={income} />.</p> : (
+          {source === "income" ? <p className="text-ink-2">O círculo do mês vale tudo que entra: hoje, <Amount value={income} />.</p> : (
             <Field label="Teto por mês" error={form.errorFor("monthlyLimit")} hint="Um valor menor do que entra já deixa uma sobra reservada.">{(p) => <MoneyInput {...p} value={amount} onChange={setAmount} autoFocus />}</Field>
           )}
           <FormError>{form.error}</FormError>

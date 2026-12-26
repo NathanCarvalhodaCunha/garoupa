@@ -19,7 +19,7 @@ const LOOK: Record<Look, string> = {
 export const buttonClass = (look: Look = "primary", size: "sm" | "md" = "md", className?: string) =>
   cx(
     "inline-flex items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap transition-[background-color,opacity,scale] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55",
-    size === "sm" ? "min-h-9 px-3 text-sm" : "min-h-11 px-4 md:min-h-10",
+    size === "sm" ? "tap min-h-9 px-3 text-sm" : "min-h-11 px-4 md:pointer-fine:min-h-10",
     LOOK[look],
     className,
   );

@@ -34,7 +34,7 @@ export function SampleNotice() {
     <>
       <p className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-control bg-well px-4 py-2.5 text-sm">
         <span>Estes são dados de exemplo, de uma pessoa que não existe.</span>
-        <button type="button" className="link" onClick={() => setOpen(true)}>Apagar e começar com os meus</button>
+        <button type="button" className="link tap" onClick={() => setOpen(true)}>Apagar e começar com os meus</button>
       </p>
       <Confirm open={open} onOpenChange={setOpen} title="Começar com os seus dados?" action="Apagar o exemplo" pending={pending} onConfirm={() => run(() => startOver({}), () => { setOpen(false); toast("Tudo limpo. Agora é com você."); })}>
         <p>Todas as transações, contas, fixos, metas e investimentos desta conta serão apagados, inclusive o que você adicionou por cima do exemplo.</p>

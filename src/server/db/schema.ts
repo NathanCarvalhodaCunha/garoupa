@@ -84,7 +84,7 @@ export const preferences = pgTable("preferences", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   /** Teto de gastos do mês; nulo usa o que entra. */
   monthlyLimit: cents("monthly_limit"),
-  /** Cédula que desenha a nota do mês. */
+  /** Cédula que dá a cor do círculo do mês. */
   note: text("note", { enum: NOTES }).notNull().default("garoupa"),
   onboarded: boolean("onboarded").notNull().default(false),
   /** Verdadeiro enquanto a conta mostra os dados de exemplo. */

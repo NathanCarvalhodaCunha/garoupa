@@ -39,7 +39,7 @@ async function Content({ params, searchParams }: Props) {
   const query = await searchParams;
   return (
     <>
-      <Link href="/contas" className="link mb-3 inline-flex items-center gap-1.5 text-sm"><ArrowLeftIcon size={15} aria-hidden />Contas e cartões</Link>
+      <Link href="/contas" className="link tap mb-3 inline-flex items-center gap-1.5 text-sm"><ArrowLeftIcon size={15} aria-hidden />Contas e cartões</Link>
       {wallet.card ? <Card wallet={wallet} month={one(query.fatura)} /> : <Account wallet={wallet} month={one(query.mes)} />}
     </>
   );

@@ -3,14 +3,14 @@ import { formatDayMonth, monthName, monthShort } from "@/domain/dates";
 import { simulateGrowth } from "@/domain/investments";
 import { formatMoney, sum } from "@/domain/money";
 import { capitalize } from "@/domain/text";
-import { Banknote, NoteAmount } from "../brand/note";
+import { Rosette } from "../brand/rosette";
 import { ColumnChart } from "../charts/column-chart";
 import { LineChart } from "../charts/line-chart";
-import { ShareBars } from "../charts/share-bars";
 import { CheckCircleIcon, InfoIcon, LightningIcon } from "../icons";
+import { MonthSummary } from "../panel/month-summary";
 import { NAV } from "../shell/routes";
-import { CategoryBadge, cx, Meter, Money, Panel, WalletBadge } from "../ui/basics";
-import { CARD, DUE, INVOICES, PACE, SPENT_ON, TODAY, USUAL } from "./example";
+import { BigMoney, CategoryBadge, cx, Meter, Money, Panel, WalletBadge } from "../ui/basics";
+import { CARD, DUE, INVOICES, OUTLOOK, PACE, TODAY, USUAL } from "./example";
 
 const NOTICES = [
   { icon: CheckCircleIcon, color: "text-good", title: `${formatMoney(USUAL[PACE.length - 1] - PACE.at(-1)!, { whole: true })} abaixo do costume`, detail: "Comparado com a média dos três meses anteriores até o dia 17." },
@@ -29,17 +29,8 @@ export function MonthScreen() {
           </li>
         ))}
       </ul>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-3 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Panel title="Ritmo dos gastos" aside="soma dia a dia">
-          <LineChart
-            label="Gasto acumulado em março" tableHead="Dia" height={230} titles={USUAL.map((_, i) => `Dia ${i + 1}`)}
-            xLabels={[1, 8, 15, 22, 31].map((d) => ({ index: d - 1, text: String(d) }))}
-            series={[
-              { name: "Março", ink: "garoupa", area: true, values: USUAL.map((_, i) => PACE[i] ?? null) },
-              { name: "Média dos 3 meses antes", ink: "ink", dashed: true, values: USUAL },
-            ]}
-          />
-        </Panel>
+      <div className="grid gap-3 p-3 sm:grid-cols-2 sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] sm:max-xl:[&>:first-child]:col-span-2">
+        <MonthSummary demo outlook={OUTLOOK} note="garoupa" today={TODAY} />
         <Panel title="Próximos vencimentos">
           <ul className="divide-y divide-line">
             {DUE.map((bill) => (
@@ -51,10 +42,18 @@ export function MonthScreen() {
             ))}
           </ul>
         </Panel>
-        <Panel title="Para onde foi">
-          <ShareBars total={sum(SPENT_ON.map((c) => c.value))} items={SPENT_ON.map((c) => ({ key: c.key, name: c.name, value: c.value, note: c.color, icon: <CategoryBadge category={c} /> }))} />
+        {/* Num celular, os dois quadros de cima já contam a história. */}
+        <Panel title="Ritmo dos gastos" aside="soma dia a dia" className="max-sm:hidden sm:max-xl:order-last sm:max-xl:col-span-2">
+          <LineChart
+            label="Gasto acumulado em março" tableHead="Dia" height={230} titles={USUAL.map((_, i) => `Dia ${i + 1}`)}
+            xLabels={[1, 8, 15, 22, 31].map((d) => ({ index: d - 1, text: String(d) }))}
+            series={[
+              { name: "Março", ink: "garoupa", area: true, values: USUAL.map((_, i) => PACE[i] ?? null) },
+              { name: "Média dos 3 meses antes", ink: "ink", dashed: true, values: USUAL },
+            ]}
+          />
         </Panel>
-        <Panel title="Vale olhar">
+        <Panel title="Vale olhar" className="max-sm:hidden">
           <ul className="divide-y divide-line">
             {NOTICES.map(({ icon: Glyph, color, title, detail }) => (
               <li key={title} className="flex gap-3 py-3">
@@ -101,19 +100,23 @@ const GOALS = [
 
 export function GoalScreen() {
   return (
-    <ul className="space-y-6">
-      {GOALS.map((goal) => (
-        <li key={goal.name}>
-          <Banknote note={goal.color} still className="h-40 sm:h-44" label={`Meta ${goal.name}: ${Math.round((goal.saved / goal.target) * 100)}% impressa`} parts={[{ ink: "free", share: goal.saved / goal.target }, { ink: "gone", share: 1 - goal.saved / goal.target }]}>
-            <div className="flex h-full flex-col p-5">
-              <p className="text-lg font-bold [font-stretch:112%]">{goal.name}</p>
-              <NoteAmount value={goal.saved} className="mt-auto [--inset:2.5rem] [--size:var(--text-3xl)]" />
-              <p className="mt-1.5">de {formatMoney(goal.target)}</p>
+    <ul className="flex flex-col gap-5">
+      {GOALS.map((goal) => {
+        const share = goal.saved / goal.target;
+        return (
+          <li key={goal.name} className="flex flex-1 flex-col justify-center rounded-panel bg-page p-5 sm:p-7">
+            <div className="flex items-center justify-between gap-5">
+              <div className="@container min-w-0 flex-1">
+                <p className="text-lg font-bold [font-stretch:112%]">{goal.name}</p>
+                <BigMoney value={goal.saved} className="mt-2 [--size:var(--text-3xl)]" />
+                <p className="mt-1.5 text-ink-2">de {formatMoney(goal.target)}</p>
+              </div>
+              <Rosette note={goal.color} className="w-28 shrink-0 sm:w-36" label={`${Math.round(share * 100)}% da meta ${goal.name}`} parts={[{ ink: "free", share }, { ink: "gone", share: 1 - share }]} />
             </div>
-          </Banknote>
-          <p className="mt-2.5 text-ink-2">{goal.advice}</p>
-        </li>
-      ))}
+            <p className="mt-4 text-ink-2">{goal.advice}</p>
+          </li>
+        );
+      })}
     </ul>
   );
 }
