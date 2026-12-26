@@ -6,7 +6,7 @@ import { Suspense, type ReactNode } from "react";
 import { Engraving } from "@/components/brand/engraving";
 import { Wordmark } from "@/components/brand/logo";
 import { Rosette, WHOLE } from "@/components/brand/rosette";
-import { BankIcon, ChartBarIcon, ChartPieSliceIcon, DeviceMobileIcon, EyeSlashIcon, GithubLogoIcon, GlobeIcon, LinkedinLogoIcon, PlusIcon, RepeatIcon, type Icon } from "@/components/icons";
+import { BankIcon, ChartBarIcon, ChartPieSliceIcon, DeviceMobileIcon, DownloadSimpleIcon, EyeSlashIcon, GithubLogoIcon, GlobeIcon, LinkedinLogoIcon, PlusIcon, RepeatIcon, SignpostIcon, type Icon } from "@/components/icons";
 import { Commands } from "@/components/landing/commands";
 import { MonthDemo } from "@/components/landing/month-demo";
 import { QuickDemo } from "@/components/landing/quick-demo";
@@ -57,12 +57,14 @@ function Section({ id, title, children, about, className }: { id?: string; title
 }
 
 const MORE: Array<{ icon: Icon; name: string; text: string }> = [
+  { icon: SignpostIcon, name: "Tutorial guiado", text: "Passa por todas as telas com um exemplo pronto e explica cada uma. Dá para rever quando quiser." },
   { icon: RepeatIcon, name: "Contas e receitas fixas", text: "O que entra e sai todo mês já aparece lançado, com um calendário do que vence." },
   { icon: ChartPieSliceIcon, name: "Orçamento", text: "Um limite para cada categoria, com aviso quando estiver chegando nele." },
   { icon: ChartBarIcon, name: "Análises", text: "Quanto entrou e saiu, o que mais pesa e o que já está comprometido nos próximos meses." },
   { icon: BankIcon, name: "Taxas do Banco Central", text: "O CDI e a inflação vêm da fonte, então o rendimento dos investimentos se atualiza sozinho." },
   { icon: EyeSlashIcon, name: "Valores escondidos", text: "Um toque borra todos os números, para abrir o painel em público." },
   { icon: DeviceMobileIcon, name: "Celular e computador", text: "Abre no navegador, vira um ícone na tela inicial e tem tema claro e escuro." },
+  { icon: DownloadSimpleIcon, name: "Dados que são seus", text: "Baixe tudo em planilha ou numa cópia completa, que entra em qualquer outro Garoupa." },
 ];
 
 const QUESTIONS: Array<[string, ReactNode]> = [
@@ -203,20 +205,13 @@ export default function Page() {
           <div className={cx(WRAP, "grid items-center gap-x-16 gap-y-9 py-16 max-lg:justify-items-center max-lg:text-center sm:py-24 lg:grid-cols-[minmax(0,1fr)_auto]")}>
             <div>
               <h2 className="max-w-[19ch] text-[clamp(2rem,1.2rem+3.4vw,4rem)] leading-[1.02] tracking-[-0.02em]">{SLOGAN}</h2>
+              <p className="mt-5 text-lg text-balance text-ink-2">No primeiro acesso, um tutorial mostra como usar cada tela.</p>
               <div className="mt-8 flex flex-wrap gap-3 max-lg:justify-center"><Access /></div>
             </div>
             <Rosette fine parts={WHOLE} className="w-56 max-lg:order-first sm:w-72 lg:w-96" />
           </div>
         </section>
       </main>
-
-      <footer className={cx(WRAP, "flex flex-wrap items-center gap-x-8 gap-y-2 py-8 text-ink-2")}>
-        <p className="mr-auto">Garoupa, código aberto sob a licença MIT</p>
-        <Link href="/entrar" className="inline-flex min-h-11 items-center hover:text-ink">Entrar</Link>
-        <a href="#codigo" className="inline-flex min-h-11 items-center hover:text-ink">Rodar o seu</a>
-        <a href="#quem-criou" className="inline-flex min-h-11 items-center hover:text-ink">Quem criou</a>
-        {REPOSITORY && <a href={REPOSITORY} className="inline-flex min-h-11 items-center hover:text-ink">Código no GitHub</a>}
-      </footer>
     </div>
   );
 }
