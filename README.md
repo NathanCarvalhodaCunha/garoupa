@@ -15,7 +15,7 @@
 ## ✅ Features
 
 - [x] Sign-up and login for any number of people, each one with their own private data
-- [x] Dashboard with the bill of the month: a banknote that loses its ink as the money is spent, with what is left and how much that gives per day
+- [x] Dashboard with the month as an engraved ring, like the ones printed on banknotes: it loses its ink as the money is spent, next to what is left and how much that gives per day
 - [x] Quick entry in plain Portuguese: `mercado 82,50 ontem no débito` becomes an expense with amount, date, account and category
 - [x] Recurring income and bills, from weekly to yearly, with automatic payment, a calendar and a warning when a price goes up
 - [x] Credit cards with closing and due dates, invoices, instalments and a calculator that compares paying in cash with paying in instalments
@@ -31,7 +31,7 @@
 
 ![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white) ![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB) ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white) ![Drizzle](https://img.shields.io/badge/Drizzle-C5F74F?style=for-the-badge&logo=drizzle&logoColor=black) ![Zod](https://img.shields.io/badge/Zod-3E67B1?style=for-the-badge&logo=zod&logoColor=white) ![Vitest](https://img.shields.io/badge/Vitest-6E9F18?style=for-the-badge&logo=vitest&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-Also: Better Auth for login, PGlite as the embedded database, Radix UI primitives, Phosphor icons and the Archivo typeface. The charts and the banknotes are drawn in SVG, with no chart library.
+Also: Better Auth for login, PGlite as the embedded database, Radix UI primitives, Phosphor icons and the Archivo typeface. The charts and the engraved ring are drawn in SVG, with no chart library.
 
 ## 💻 Prerequisites
 
@@ -90,7 +90,7 @@ To put it online with Docker or Vercel, back up the data or close the sign-ups, 
 ```
 ├── src/
 │   ├── app/          # routes: landing page, login and the signed-in screens
-│   ├── components/   # interface, charts and the banknote drawings
+│   ├── components/   # interface, charts and the engraved ring
 │   ├── domain/       # business rules as pure functions: invoices, recurrence, taxes, statement import
 │   └── server/       # login, database schema, services and server actions
 ├── drizzle/          # database migrations
