@@ -10,3 +10,9 @@ export async function createResetToken(auth: Auth, email: string): Promise<strin
   await internalAdapter.createVerificationValue({ identifier: `reset-password:${token}`, value: found.user.id, expiresAt: new Date(Date.now() + 3_600_000) });
   return token;
 }
+
+/** Diz se um link de nova senha ainda serve, para a tela avisar antes de a pessoa escolher a senha. */
+export async function resetTokenWorks(auth: Auth, token: string): Promise<boolean> {
+  const found = await (await auth.$context).internalAdapter.findVerificationValue(`reset-password:${token}`);
+  return !!found && found.expiresAt > new Date();
+}

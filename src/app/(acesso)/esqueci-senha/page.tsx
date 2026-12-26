@@ -13,21 +13,14 @@ export default function Page() {
     <>
       <h1 className="mb-3 text-3xl">Recuperar senha</h1>
       <Suspense fallback={<Skeleton className="h-32" />}><Content /></Suspense>
-      <p className="mt-6 text-sm"><Link className="link" href="/entrar">Voltar para o login</Link></p>
+      <p className="mt-4 text-sm"><Link className="link inline-flex min-h-11 items-center" href="/entrar">Voltar para o login</Link></p>
     </>
   );
 }
 
 async function Content() {
   await connection();
-  if (emailConfigured()) {
-    return (
-      <>
-        <p className="mb-6 text-ink-2">Diga o e-mail da sua conta e enviamos um link para criar uma nova senha.</p>
-        <ForgotForm />
-      </>
-    );
-  }
+  if (emailConfigured()) return <ForgotForm />;
   return (
     <div className="space-y-3 text-ink-2">
       <p>Este Garoupa não envia e-mails. Peça um link de nova senha para quem cuida da instalação.</p>

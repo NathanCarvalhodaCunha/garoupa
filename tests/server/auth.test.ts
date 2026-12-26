@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { allowLogin, createAuth, type Auth } from "@/server/auth";
 import * as schema from "@/server/db/schema";
 import { isPrivateHost, safePath } from "@/server/hosts";
-import { createResetToken } from "@/server/reset";
+import { createResetToken, resetTokenWorks } from "@/server/reset";
 import { testDb } from "./helpers";
 
 const HOST = "192.168.0.10:3000";
@@ -145,13 +145,27 @@ describe("a pessoa cuida da própria conta", () => {
     const saved = await (await testDb()).select().from(schema.verification);
     expect(saved.length).toBeGreaterThan(0);
     expect(JSON.stringify(saved)).not.toContain(token);
+    expect(await resetTokenWorks(auth, token)).toBe(true);
 
     const next = "lagosta de bicicleta";
     expect((await browser().call("/reset-password", { token, newPassword: "12345678901" })).status).toBe(400);
     expect((await browser().call("/reset-password", { token, newPassword: next })).status).toBe(200);
     expect((await b.call("/get-session")).body).toBeNull();
     expect((await browser().call("/reset-password", { token, newPassword: "outra frase qualquer" })).status).toBe(400);
+    expect(await resetTokenWorks(auth, token)).toBe(false);
     expect((await browser().call("/sign-in/email", { email, password: next })).status).toBe(200);
+  });
+
+  it("um link de nova senha inventado ou vencido não abre o formulário", async () => {
+    const { email } = await signUp();
+    expect(await resetTokenWorks(auth, "inventado")).toBe(false);
+    const token = (await createResetToken(auth, email))!;
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    try {
+      expect(await resetTokenWorks(auth, token)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("não aceita foto nem nome gigante pelo caminho de editar perfil", async () => {

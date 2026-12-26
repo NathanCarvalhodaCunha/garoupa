@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ResetForm } from "@/components/auth/forms";
+import { DeadLink, ResetForm } from "@/components/auth/forms";
 import { Skeleton } from "@/components/ui/basics";
+import { getAuth } from "@/server/auth";
 import { one } from "@/server/page";
+import { resetTokenWorks } from "@/server/reset";
 
 export const metadata: Metadata = { title: "Nova senha", referrer: "no-referrer", robots: { index: false } };
 
@@ -18,6 +19,7 @@ export default function Page({ searchParams }: PageProps<"/redefinir-senha">) {
 
 async function Content({ searchParams }: Pick<PageProps<"/redefinir-senha">, "searchParams">) {
   const token = one((await searchParams).token);
-  if (!token) return <p className="text-ink-2">Este link está incompleto. <Link className="link" href="/esqueci-senha">Peça um novo</Link>.</p>;
+  if (!token) return <DeadLink>Este link está incompleto.</DeadLink>;
+  if (!(await resetTokenWorks(await getAuth(), token))) return <DeadLink>Este link já foi usado ou venceu.</DeadLink>;
   return <ResetForm token={token} />;
 }
