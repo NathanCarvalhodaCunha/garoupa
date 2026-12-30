@@ -6,6 +6,7 @@ import { groupBy } from "@/domain/group";
 import { formatMoney, sum } from "@/domain/money";
 import { capitalize } from "@/domain/text";
 import { METHOD_LABEL, type LedgerEntry, type Note } from "@/domain/types";
+import type { InvestmentMove } from "@/server/services/investments";
 import type { TransferView } from "@/server/services/transactions";
 import { ArrowsLeftRightIcon, ArrowUUpLeftIcon, ChartLineUpIcon, CheckIcon, InfoIcon, PencilSimpleIcon, RepeatIcon, SkipForwardIcon, TrashIcon } from "../icons";
 import { CategoryBadge, cx, InvestmentBadge } from "../ui/basics";
@@ -60,8 +61,8 @@ export function EntryRow({ entry, names, today, showDate, inWallet }: {
   ].filter(Boolean).join(", ");
 
   const settle = entry.onCard ? "Confirmar" : invests ? "Apliquei" : entry.kind === "income" ? "Recebi" : "Paguei";
-  // "Venceu" confundiria com o vencimento do próprio investimento.
-  const missed = invests ? "era para" : "venceu";
+  // Receita não vence, e "venceu" confundiria com o vencimento do próprio investimento.
+  const missed = entry.kind === "expense" ? "venceu" : "era para";
   return (
     <li className="@container">
       <div className={cx("flex items-center gap-1 py-2.5 transition-opacity sm:gap-2", actions.pending && "opacity-50")}>
@@ -132,13 +133,35 @@ export function TransferRow({ transfer, names }: { transfer: TransferView; names
   );
 }
 
+/** Aplicação ou resgate avulso: mexe no saldo da conta, mas quem cuida dele é a tela de Investimentos. */
+function MoveRow({ move }: { move: InvestmentMove }) {
+  const router = useRouter();
+  const open = () => router.push("/investimentos");
+  return (
+    <li className="flex items-center gap-1 py-2.5 sm:gap-2">
+      <button type="button" onClick={open} className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left">
+        <InvestmentBadge />
+        <span className="min-w-0 flex-1">
+          <span className="name-row">
+            <span className="name font-semibold">{move.name}</span>
+            <span className="fig col text-ink-2">{formatMoney(move.amount)}</span>
+          </span>
+          <span className="name text-sm text-ink-2">{move.kind === "deposit" ? "Aplicado neste investimento" : "Resgatado deste investimento"}</span>
+        </span>
+      </button>
+      <Menu label={`Opções de ${move.name}`} items={[{ label: "Ver em Investimentos", icon: ChartLineUpIcon, onSelect: open }]} />
+    </li>
+  );
+}
+
 /** Lançamentos separados por dia, com o total gasto de cada um. */
-export function EntryDays({ entries, transfers = [], names, today, oldestFirst, inWallet }: {
-  entries: LedgerEntry[]; transfers?: TransferView[]; names: Names; today: string; oldestFirst?: boolean; inWallet?: boolean;
+export function EntryDays({ entries, transfers = [], moves = [], names, today, oldestFirst, inWallet }: {
+  entries: LedgerEntry[]; transfers?: TransferView[]; moves?: InvestmentMove[]; names: Names; today: string; oldestFirst?: boolean; inWallet?: boolean;
 }) {
   const byDay = groupBy(entries, (e) => e.date);
   const moved = groupBy(transfers, (t) => t.date);
-  const dates = [...new Set([...byDay.keys(), ...moved.keys()])].sort();
+  const invested = groupBy(moves, (m) => m.date);
+  const dates = [...new Set([...byDay.keys(), ...moved.keys(), ...invested.keys()])].sort();
   if (!oldestFirst) dates.reverse();
   return (
     <div className="space-y-5">
@@ -154,6 +177,7 @@ export function EntryDays({ entries, transfers = [], names, today, oldestFirst, 
             <ul className="divide-y divide-line">
               {list.map((entry) => <EntryRow key={entry.key} entry={entry} names={names} today={today} inWallet={inWallet} />)}
               {moved.get(date)?.map((transfer) => <TransferRow key={transfer.id} transfer={transfer} names={names} />)}
+              {invested.get(date)?.map((move) => <MoveRow key={move.id} move={move} />)}
             </ul>
           </section>
         );

@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import type { IsoDate } from "../../domain/dates";
+import { and, asc, between, desc, eq, isNull } from "drizzle-orm";
+import { formatDate, type IsoDate } from "../../domain/dates";
 import {
   valuePosition, type Indexer, type InvestmentEntryKind, type InvestmentKind, type Position, type RateSeries, type RateTable,
 } from "../../domain/investments";
@@ -64,6 +64,29 @@ export async function listInvestments(
   return { positions, rates, ratesUpdated: updated };
 }
 
+export interface InvestmentMove {
+  id: string;
+  kind: "deposit" | "withdrawal";
+  name: string;
+  amount: Cents;
+  date: IsoDate;
+}
+
+/** Aplicações e resgates avulsos que mexeram numa conta. Os que vêm de um fixo já estão no livro-caixa. */
+export async function listInvestmentMoves(
+  { db, userId }: Ctx,
+  { walletId, from, to }: { walletId: string; from: IsoDate; to: IsoDate },
+): Promise<InvestmentMove[]> {
+  const rows = await db
+    .select({ id: investmentEntry.id, kind: investmentEntry.kind, name: investment.name, amount: investmentEntry.amount, date: investmentEntry.date })
+    .from(investmentEntry)
+    .innerJoin(investment, and(eq(investment.userId, investmentEntry.userId), eq(investment.id, investmentEntry.investmentId)))
+    .where(and(eq(investmentEntry.userId, userId), eq(investmentEntry.walletId, walletId), isNull(investmentEntry.recurringId), between(investmentEntry.date, from, to)))
+    .orderBy(desc(investmentEntry.date), desc(investmentEntry.createdAt));
+  // O valor informado nunca tem conta: aqui só chegam aplicação e resgate.
+  return rows.map((row) => ({ ...row, kind: row.kind === "withdrawal" ? "withdrawal" : "deposit" }));
+}
+
 /** Só os nomes, para escolher um numa lista sem buscar as taxas. */
 export const investmentNames = ({ db, userId }: Ctx): Promise<Array<{ id: string; name: string }>> =>
   db.select({ id: investment.id, name: investment.name }).from(investment)
@@ -109,10 +132,18 @@ export async function addInvestmentEntry(
     const from = await getWallet(ctx, input.walletId);
     if (from.kind === "credit_card") throw new UserError("Escolha uma conta, não um cartão.", "walletId");
   }
-  const current = (await listInvestments(ctx, options)).positions.find((p) => p.id === investmentId);
+  const { positions, rates } = await listInvestments(ctx, options);
+  const current = positions.find((p) => p.id === investmentId);
   if (!current) throw new UserError("Esse investimento não existe mais.");
-  if (input.kind === "withdrawal" && input.amount > current.position.gross) {
-    throw new UserError(`O investimento vale ${formatMoney(current.position.gross)} hoje. Não dá para resgatar mais que isso.`, "amount");
+  if (input.kind === "withdrawal") {
+    if (input.amount > current.position.gross) {
+      throw new UserError(`O investimento vale ${formatMoney(current.position.gross)} hoje. Não dá para resgatar mais que isso.`, "amount");
+    }
+    const then = valuePosition(current, current.entries, input.date, rates).gross;
+    // Na bolsa, o preço daquele dia só a pessoa sabe; nos outros tipos ele é calculado.
+    if (then === 0 || (current.indexer !== "manual" && input.amount > then)) {
+      throw new UserError(`Em ${formatDate(input.date)} o investimento valia ${formatMoney(then)}. Confira a data ou o valor.`, "date");
+    }
   }
   return db.transaction(async (tx) => {
     // O valor de hoje depende de taxas da internet, então é calculado antes. Aqui só se confere que nada mudou no meio.

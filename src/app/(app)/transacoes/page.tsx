@@ -32,12 +32,12 @@ async function Content({ searchParams }: Pick<PageProps<"/transacoes">, "searchP
   const { busca, tipo, categoria, conta } = values;
   // Sem mês escolhido, "pendentes" traz também o que ficou para trás.
   const backlog = !busca && values.situacao === "pendentes" && !values.mes;
-  const wantTransfers = !values.situacao && !categoria && !busca && (!tipo || tipo === "transferencias");
+  const wantTransfers = !values.situacao && !categoria && (!tipo || tipo === "transferencias");
 
   const [names, categories, wallets, found, transfers] = await Promise.all([
     getNames(), getCategories(), getWallets(),
     tipo === "transferencias" ? [] : busca ? searchTransactions(ctx, busca) : backlog ? listPending(ctx, lastDay(month)) : loadMonth(ctx, month),
-    wantTransfers ? listTransfers(ctx, { walletId: conta, from: firstDay(month), to: lastDay(month) }) : [],
+    wantTransfers ? listTransfers(ctx, { walletId: conta, ...(busca ? { text: busca } : { from: firstDay(month), to: lastDay(month) }) }) : [],
   ]);
   const kind = tipo === "receitas" ? "income" : "expense";
   // "A pagar", no círculo do mês, abre os gastos pendentes: o investimento que falta confirmar também vai sair da conta.
@@ -52,7 +52,7 @@ async function Content({ searchParams }: Pick<PageProps<"/transacoes">, "searchP
   const expense = tally(entries, "expense").total;
   const invested = tally(entries, "investment").total;
   const count = entries.length + transfers.length;
-  const late = backlog ? entries.filter((e) => e.date <= today).length : 0;
+  const late = backlog ? entries.filter((e) => e.date <= today).map((e) => e.key) : [];
   const filtered = Boolean(busca || tipo || categoria || conta || values.situacao);
 
   return (
@@ -67,12 +67,12 @@ async function Content({ searchParams }: Pick<PageProps<"/transacoes">, "searchP
         ) : (
           <div className="rounded-panel bg-surface px-4 py-4 sm:px-5">
             <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-ink-2">
-              <span>{plural(count, "lançamento", "lançamentos")}{busca && found.length >= 200 && " (os mais recentes)"}</span>
+              <span>{plural(count, "lançamento", "lançamentos")}{busca && (found.length >= 200 || transfers.length >= 200) && " (os mais recentes)"}</span>
               {expense > 0 && <span>Gastos <Money value={expense} className="text-ink" /></span>}
               {income > 0 && <span>Receitas <Money value={income} className="text-ink" /></span>}
               {invested > 0 && <span>Investimentos <Money value={invested} className="text-ink" /></span>}
               {expense > 0 && income > 0 && <span>Diferença <Money value={income - expense} sign className="text-ink" /></span>}
-              {late > 1 && <span className="ml-auto"><SettleAll count={late} /></span>}
+              {late.length > 1 && <span className="ml-auto"><SettleAll keys={late} /></span>}
             </div>
             <EntryDays entries={entries} transfers={transfers} names={names} today={today} oldestFirst={backlog} />
           </div>

@@ -1,4 +1,4 @@
-import { addDays, dateIn, isIsoDate, monthOf, shiftMonth, weekdayOf, yearOf, type IsoDate } from "./dates";
+import { addDays, dateIn, diffDays, isIsoDate, monthOf, shiftMonth, weekdayOf, yearOf, type IsoDate } from "./dates";
 import { parseMoney, type Cents } from "./money";
 import type { Frequency } from "./recurrence";
 import { capitalize, normalize } from "./text";
@@ -44,7 +44,7 @@ const WEEKDAY_WORDS: Record<string, number> = {
   domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6,
 };
 const FREQUENCY_PHRASES: Array<[RegExp, Frequency]> = [
-  [/\b(todo mes|todos os meses|por mes|mensal|mensalmente|ao mes)\b/, "monthly"],
+  [/\b(todo mes|todos os meses|por mes|mensal|mensalmente|ao mes|todo(?= dia \d))\b/, "monthly"],
   [/\b(toda semana|por semana|semanal|semanalmente)\b/, "weekly"],
   [/\b(todo ano|por ano|anual|anualmente|ao ano)\b/, "yearly"],
   [/\b(a cada 15 dias|quinzenal|a cada 2 semanas)\b/, "biweekly"],
@@ -119,14 +119,21 @@ export function parseQuickEntry(input: string, context: { today: IsoDate; wallet
   const explicit = take(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
   if (explicit) {
     const [, d, m, y] = explicit;
-    const year = y ? (y.length === 2 ? 2000 + Number(y) : Number(y)) : yearOf(today);
-    const candidate = `${year}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    const on = (year: number) => `${year}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    const year = yearOf(today);
+    // Sem o ano, na virada "28/12" é de dias atrás e "05/01" é da semana que vem.
+    const days = [year, year - 1, year + 1].map(on).filter((day) => isIsoDate(day) && !(past && day > today));
+    const candidate = y
+      ? on(y.length === 2 ? 2000 + Number(y) : Number(y))
+      : (days.find((day) => Math.abs(diffDays(today, day)) <= 120) ?? days.find((day) => yearOf(day) <= year));
     if (isIsoDate(candidate)) date = candidate;
   } else {
     const dayNumber = take(/\bdia (\d{1,2})\b/);
     if (dayNumber && Number(dayNumber[1]) >= 1 && Number(dayNumber[1]) <= 31) {
       date = dateIn(monthOf(today), Number(dayNumber[1]));
       if (past && date > today) date = dateIn(shiftMonth(monthOf(today), -1), Number(dayNumber[1]));
+      // "Todo mês dia 5", escrito no dia 20, começa no mês que vem.
+      else if (frequency === "monthly" && !past && date < today) date = dateIn(shiftMonth(monthOf(today), 1), Number(dayNumber[1]));
     } else if (take(/\banteontem\b/)) date = addDays(today, -2);
     else if (take(/\bontem\b/)) date = addDays(today, -1);
     else if (take(/\bamanha\b/)) date = addDays(today, 1);

@@ -12,12 +12,13 @@ import { SampleNotice, Welcome } from "@/components/panel/welcome";
 import { CategoryBadge, Empty, Money, PageSkeleton, Panel, WalletBadge } from "@/components/ui/basics";
 import { addDays, dateIn, daysInMonth, formatDayMonth, lastDay, maxDate, monthName, monthOf, shiftMonth } from "@/domain/dates";
 import { buildInsights } from "@/domain/insights";
-import { isOverdue, tallyBy } from "@/domain/ledger";
+import { tallyBy } from "@/domain/ledger";
 import { sum } from "@/domain/money";
 import { cumulativeSpending, monthOutlook } from "@/domain/outlook";
 import { getBook, getCategories, getNames, getWallets, monthParam } from "@/server/page";
 import { loadHistory, loadLedger, priceChanges, savedInMonth } from "@/server/services/ledger";
 import { isUntouched } from "@/server/services/preferences";
+import { leftBehind } from "@/server/services/transactions";
 import { listInvoices } from "@/server/services/wallets";
 import { getCtx, getPrefs } from "@/server/session";
 
@@ -36,13 +37,12 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
   // No fim do mês os vencimentos dos primeiros dias do próximo já importam.
   const horizon = maxDate(until, addDays(today, 10));
 
-  const [prefs, book, names, wallets, categories, ledger, { entries: before, whole: history, since }, saved, changes] = await Promise.all([
+  const [prefs, book, names, wallets, categories, ledger, { whole: history, since }, saved, changes, late] = await Promise.all([
     getPrefs(), getBook(), getNames(), getWallets(), getCategories(),
     loadLedger(ctx, dateIn(month, 1), current ? horizon : until), loadHistory(ctx, month), savedInMonth(ctx, month), priceChanges(ctx, month),
+    current ? leftBehind(ctx) : [],
   ]);
   const entries = ledger.filter((e) => e.date <= until);
-  // Conta ou investimento que ficou para trás ainda vai sair do dinheiro deste mês.
-  const late = current ? before.filter((e) => e.kind !== "income" && !e.onCard && isOverdue(e, today)) : [];
   const outlook = monthOutlook({ month, today, entries: [...late, ...entries], history, since, limit: prefs.monthlyLimit, saved });
 
   const cards = wallets.filter((w) => w.card);
@@ -55,6 +55,8 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
     .filter((e) => e.status === "pending" && !(e.onCard && e.transactionId) && (!current || e.date <= addDays(today, 10)))
     .sort((a, b) => a.date.localeCompare(b.date));
   const byCategory = tallyBy(entries, "expense", (e) => e.categoryId);
+  const top = byCategory.length > 7 ? byCategory.slice(0, 6) : byCategory;
+  const rest = byCategory.slice(top.length);
   const recent = entries.filter((e) => e.status === "done").slice(0, 6);
   const accounts = wallets.filter((w) => !w.card);
 
@@ -86,7 +88,7 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
         <div className="min-w-0 space-y-5">
           <Panel mark="vencimentos" title={current ? "Próximos vencimentos" : "Pendentes"} aside={<Link href="/fixos" className="link">Fixos</Link>}>
             {waiting.length === 0 ? <p className="py-2 text-ink-2">{current ? "Nada vence nos próximos 10 dias." : "Nada pendente neste mês."}</p> : <EntryList entries={waiting.slice(0, 7)} names={names} today={today} showDate />}
-            {waiting.length > 7 && <Link href="/transacoes?situacao=pendentes" className="link tap mt-2 inline-block text-sm">Ver os {waiting.length}</Link>}
+            {waiting.length > 7 && <Link href={`/transacoes?situacao=pendentes${current ? "" : `&mes=${month}`}`} className="link tap mt-2 inline-block text-sm">Ver todos</Link>}
           </Panel>
 
           {insights.length > 0 && <Panel mark="avisos" title="Vale olhar"><Insights insights={insights} /></Panel>}
@@ -100,7 +102,7 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
                 <li key={card.id}>
                   <Link href={`/contas/${card.id}`} className="flex items-center gap-3 rounded-control py-2.5">
                     <WalletBadge wallet={card} />
-                    <span className="min-w-0 flex-1"><span className="name font-semibold">{card.name}</span><span className="block text-sm text-ink-2">{due ? `vence em ${formatDayMonth(due.period.dueOn)}` : "sem fatura em aberto"}</span></span>
+                    <span className="min-w-0 flex-1"><span className="name font-semibold">{card.name}</span><span className="block text-sm text-ink-2">{due ? `${due.period.dueOn < today ? "venceu" : "vence"} em ${formatDayMonth(due.period.dueOn)}` : "sem fatura em aberto"}</span></span>
                     {due && <Money value={due.left} />}
                   </Link>
                 </li>
@@ -116,13 +118,17 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
           {byCategory.length === 0 ? <Empty title={`Nenhum gasto em ${monthName(month, today)}`}>Assim que você anotar o primeiro, as categorias aparecem aqui.</Empty> : (
             <ShareBars
               total={sum(byCategory.map((c) => c.total))}
-              items={byCategory.slice(0, 7).map((c) => {
-                const category = c.key ? names.categories[c.key] : null;
-                return {
-                  key: c.key ?? "sem", name: category?.name ?? "Sem categoria", value: c.total, note: category?.color ?? ("lobo-guara" as const),
-                  icon: <CategoryBadge category={category} />, href: `/transacoes?categoria=${c.key ?? "sem"}${current ? "" : `&mes=${month}`}`,
-                };
-              })}
+              items={[
+                ...top.map((c) => {
+                  const category = c.key ? names.categories[c.key] : null;
+                  return {
+                    key: c.key ?? "sem", name: category?.name ?? "Sem categoria", value: c.total, note: category?.color ?? ("lobo-guara" as const),
+                    icon: <CategoryBadge category={category} />, href: `/transacoes?categoria=${c.key ?? "sem"}${current ? "" : `&mes=${month}`}`,
+                  };
+                }),
+                // Sem esta linha, as porcentagens não fechariam em 100%.
+                ...(rest.length ? [{ key: "outras", name: `Outras ${rest.length}`, value: sum(rest.map((c) => c.total)), note: "lobo-guara" as const, icon: <CategoryBadge category={null} /> }] : []),
+              ]}
             />
           )}
         </Panel>

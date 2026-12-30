@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tally } from "@/domain/ledger";
 import { monthOutlook } from "@/domain/outlook";
 import { listGoals, saveGoal } from "@/server/services/goals";
-import { deleteInvestment, deleteInvestmentEntry, listInvestments, saveInvestment, type InvestmentInput } from "@/server/services/investments";
+import { deleteInvestment, deleteInvestmentEntry, listInvestmentMoves, listInvestments, saveInvestment, type InvestmentInput } from "@/server/services/investments";
 import { loadMonth, registerDue, savedInMonth } from "@/server/services/ledger";
 import { resetData } from "@/server/services/preferences";
 import {
@@ -126,6 +126,26 @@ describe("investimento fixo", () => {
       ["2027-02-10", 12_000, p.checking], ["2027-01-10", 12_000, p.checking], ["2026-12-10", 12_000, p.checking],
     ]);
     expect(await p.balance(p.checking, "2027-02-15")).toBe(264_000);
+  });
+
+  it("aplicado sozinho não volta para pendente: só sai se a pessoa excluir a aplicação", async () => {
+    const p = await saver({ autopay: true });
+    await registerDue(p.ctx);
+    const [{ id }] = (await listInvestments(p.ctx)).positions[0].entries;
+    await expect(unconfirmOccurrence(p.ctx, id)).rejects.toThrow("exclua a aplicação em Investimentos");
+    expect(await p.invested()).toBe(12_000);
+  });
+
+  it("aparece uma vez só no extrato da conta, com ou sem o fixo que a criou", async () => {
+    const p = await saver();
+    const id = await p.confirm();
+    const statement = async () => ({
+      ledger: (await loadMonth(p.ctx, "2026-12")).filter((e) => e.kind === "investment").map((e) => e.depositId),
+      moves: (await listInvestmentMoves(p.ctx, { walletId: p.checking, from: "2026-12-01", to: "2026-12-31" })).map((m) => m.id),
+    });
+    expect(await statement()).toEqual({ ledger: [id], moves: [] });
+    await deleteRecurring(p.ctx, p.recurringId);
+    expect(await statement()).toEqual({ ledger: [], moves: [id] });
   });
 
   it("parado, não cobra os meses em pausa; com data para acabar, termina", async () => {

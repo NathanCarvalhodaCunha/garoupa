@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { buildInstallments, invoiceMonthFor } from "../../domain/cards";
-import { firstDay, isIsoDate, minDate, monthOf, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
+import { addDays, firstDay, isIsoDate, minDate, monthOf, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
 import type { Cents } from "../../domain/money";
 import { occurrencesBetween } from "../../domain/recurrence";
 import { depositEntry } from "../../domain/ledger";
@@ -155,13 +155,14 @@ export async function restoreTransactions(ctx: Ctx, rows: TransactionSnapshot[])
   });
 }
 
-/** Marca como pago ou pendente. Pagar adiantado registra a data de hoje. */
-export async function setPaid(ctx: Ctx, id: string, paid: boolean): Promise<void> {
+/** Marca como pago ou pendente. Pagar adiantado registra a data de hoje; ao desfazer, `date` devolve o vencimento. */
+export async function setPaid(ctx: Ctx, id: string, paid: boolean, date?: IsoDate): Promise<void> {
   const { db, userId, today } = ctx;
   const current = await getTransaction(ctx, id);
+  const when = date ?? current.date;
   await db
     .update(transaction)
-    .set({ paid, date: paid ? minDate(current.date, today) : current.date })
+    .set({ paid, date: paid ? minDate(when, today) : when })
     .where(and(eq(transaction.userId, userId), eq(transaction.id, id)));
 }
 
@@ -231,9 +232,16 @@ export async function listPending(ctx: Ctx, until: IsoDate): Promise<LedgerEntry
   return entries.filter((e) => e.status === "pending" && !(e.onCard && e.transactionId)).reverse();
 }
 
-/** Para quem ficou um tempo sem abrir: dá tudo que já venceu como pago na data. */
-export async function settleAll(ctx: Ctx): Promise<Settled> {
-  const pending = await listPending(ctx, ctx.today);
+/** Contas e investimentos de meses que já acabaram e ninguém confirmou: ainda vão sair do dinheiro deste mês. */
+export async function leftBehind(ctx: Ctx): Promise<LedgerEntry[]> {
+  const pending = await listPending(ctx, addDays(firstDay(monthOf(ctx.today)), -1));
+  return pending.filter((e) => e.kind !== "income" && !e.onCard);
+}
+
+/** Para quem ficou um tempo sem abrir: dá o que já venceu como pago na data. Com `keys`, só o que estava na tela. */
+export async function settleAll(ctx: Ctx, keys?: string[]): Promise<Settled> {
+  const asked = keys && new Set(keys);
+  const pending = (await listPending(ctx, ctx.today)).filter((entry) => !asked || asked.has(entry.key));
   return ctx.db.transaction(async (tx) => {
     const inside = { ...ctx, db: tx };
     const settled: Settled = { paid: [], confirmed: [] };
@@ -260,10 +268,24 @@ export async function unsettle(ctx: Ctx, { paid, confirmed }: Settled): Promise<
 /** Desfaz uma confirmação, de transação ou de aplicação: volta a ser previsto. */
 export const unconfirmOccurrence = (ctx: Ctx, id: string): Promise<void> => ctx.db.transaction((tx) => unconfirm({ ...ctx, db: tx }, [id]));
 
-async function unconfirm({ db, userId }: Ctx, ids: string[]): Promise<void> {
+/**
+ * Apagado o registro, o fixo volta a prever a data. Se ele mudou de dia, parou ou registra
+ * sozinho, não é isso que acontece: o lançamento sumiria, ou voltaria pago na próxima visita.
+ */
+async function unconfirm({ db, userId, today }: Ctx, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
+  const rules = new Map((await db.select().from(recurring).where(eq(recurring.userId, userId))).map((rule) => [rule.id, rule]));
+  const comesBack = (id: string, date: IsoDate) => {
+    const rule = rules.get(id)!;
+    return !rule.paused && !(rule.autopay && date <= today) && occurrencesBetween(rule, date, date).length > 0;
+  };
   for (const table of [transaction, investmentEntry]) {
-    await db.delete(table).where(and(eq(table.userId, userId), inArray(table.id, ids), isNotNull(table.recurringId)));
+    const where = and(eq(table.userId, userId), inArray(table.id, ids), isNotNull(table.recurringId));
+    const rows = await db.select({ rule: table.recurringId, date: table.occurrenceDate }).from(table).where(where);
+    if (!rows.every((row) => comesBack(row.rule!, row.date!))) {
+      throw new UserError(`Este fixo mudou, está pausado ou é registrado sozinho, e por isso não volta para pendente. Para tirar só este, exclua ${table === transaction ? "o lançamento" : "a aplicação em Investimentos"}.`);
+    }
+    await db.delete(table).where(where);
   }
 }
 
@@ -334,7 +356,7 @@ export async function saveTransfer(ctx: Ctx, id: string | null, input: TransferI
 
 export async function listTransfers(
   { db, userId }: Ctx,
-  options: { walletId?: string; from?: IsoDate; to?: IsoDate; limit?: number } = {},
+  options: { walletId?: string; from?: IsoDate; to?: IsoDate; text?: string; limit?: number } = {},
 ): Promise<TransferView[]> {
   const rows = await db
     .select()
@@ -346,6 +368,7 @@ export async function listTransfers(
         options.walletId ? sql`${options.walletId} in (${transaction.walletId}, ${transaction.toWalletId})` : undefined,
         options.from ? gte(transaction.date, options.from) : undefined,
         options.to ? lte(transaction.date, options.to) : undefined,
+        options.text ? contains(transaction.description, options.text) : undefined,
       ),
     )
     .orderBy(desc(transaction.date), desc(transaction.createdAt))
@@ -358,19 +381,21 @@ export async function listTransfers(
 const ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüç";
 const PLAIN = "aaaaaeeeeiiiiooooouuuuc";
 
-/** Procura pela descrição em todos os meses, sem ligar para acento. */
+/** Contém o texto, sem ligar para acento nem maiúscula. */
+const contains = (column: typeof transaction.description | typeof investment.name, text: string) =>
+  sql`translate(lower(${column}), ${ACCENTED}, ${PLAIN}) like ${`%${normalize(text).replace(/[\\%_]/g, "\\$&")}%`}`;
+
+/** Procura pela descrição em todos os meses. */
 export async function searchTransactions(ctx: Ctx, text: string): Promise<LedgerEntry[]> {
   const { db, userId, today } = ctx;
-  const pattern = `%${normalize(text).replace(/[\\%_]/g, "\\$&")}%`;
-  const matches = (column: typeof transaction.description | typeof investment.name) => sql`translate(lower(${column}), ${ACCENTED}, ${PLAIN}) like ${pattern}`;
   const [rows, deposits, cards] = await Promise.all([
     db
       .select()
       .from(transaction)
-      .where(and(eq(transaction.userId, userId), ne(transaction.kind, "transfer"), matches(transaction.description)))
+      .where(and(eq(transaction.userId, userId), ne(transaction.kind, "transfer"), contains(transaction.description, text)))
       .orderBy(desc(transaction.date))
       .limit(200),
-    fixedDeposits(ctx, matches(investment.name)),
+    fixedDeposits(ctx, contains(investment.name, text)),
     loadCards(ctx),
   ]);
   const found = rows.map(toLedgerTransaction).map((t): LedgerEntry => {
@@ -410,7 +435,7 @@ export interface InstallmentPlan {
   left: Cents;
   count: number;
   paidCount: number;
-  items: Array<{ id: string; number: number; amount: Cents; date: IsoDate; done: boolean; invoiceMonth: MonthKey | null }>;
+  items: Array<{ id: string; number: number; amount: Cents; date: IsoDate; done: boolean; invoiceMonth: MonthKey | null; notes: string | null }>;
 }
 
 export async function listInstallmentPlans(ctx: Ctx): Promise<InstallmentPlan[]> {
@@ -440,7 +465,7 @@ export async function listInstallmentPlans(ctx: Ctx): Promise<InstallmentPlan[]>
       plan.paid += row.amount;
       plan.paidCount++;
     } else plan.left += row.amount;
-    plan.items.push({ id: row.id, number: row.installmentNumber!, amount: row.amount, date: row.date, done, invoiceMonth: row.invoiceMonth });
+    plan.items.push({ id: row.id, number: row.installmentNumber!, amount: row.amount, date: row.date, done, invoiceMonth: row.invoiceMonth, notes: row.notes });
   }
   // Em aberto primeiro, pela próxima parcela; quitados no fim.
   const next = (plan: InstallmentPlan) => plan.items.find((i) => !i.done)?.date ?? "9999";

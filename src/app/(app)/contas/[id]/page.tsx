@@ -15,6 +15,7 @@ import { sum } from "@/domain/money";
 import { capitalize } from "@/domain/text";
 import { WALLET_KIND_LABEL } from "@/domain/types";
 import { getNames, getWallets, monthParam, one } from "@/server/page";
+import { listInvestmentMoves } from "@/server/services/investments";
 import { loadLedger, loadMonth } from "@/server/services/ledger";
 import { listTransfers } from "@/server/services/transactions";
 import { listInvoices, listWallets, type WalletView } from "@/server/services/wallets";
@@ -56,10 +57,13 @@ async function Account({ wallet, month: param }: { wallet: WalletView; month?: s
   const ctx = await getCtx();
   const { today } = ctx;
   const month = monthParam(param, today);
-  const [names, ledger, transfers] = await Promise.all([getNames(), loadMonth(ctx, month), listTransfers(ctx, { walletId: wallet.id, from: firstDay(month), to: lastDay(month) })]);
+  const period = { walletId: wallet.id, from: firstDay(month), to: lastDay(month) };
+  const [names, ledger, transfers, moves] = await Promise.all([getNames(), loadMonth(ctx, month), listTransfers(ctx, period), listInvestmentMoves(ctx, period)]);
   const entries = ledger.filter((e) => e.walletId === wallet.id);
-  const into = tally(entries, "income").done + sum(transfers.filter((t) => t.toWalletId === wallet.id).map((t) => t.amount));
-  const out = tally(entries, "expense").done + tally(entries, "investment").done + sum(transfers.filter((t) => t.walletId === wallet.id).map((t) => t.amount));
+  // Só o que já mexeu no saldo: a transferência marcada para outro dia aparece na lista, mas ainda não soma.
+  const total = (list: Array<{ amount: number; date: string }>) => sum(list.filter((x) => x.date <= today).map((x) => x.amount));
+  const into = tally(entries, "income").done + total(transfers.filter((t) => t.toWalletId === wallet.id)) + total(moves.filter((m) => m.kind === "withdrawal"));
+  const out = tally(entries, "expense").done + tally(entries, "investment").done + total(transfers.filter((t) => t.walletId === wallet.id)) + total(moves.filter((m) => m.kind === "deposit"));
   return (
     <>
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -75,7 +79,7 @@ async function Account({ wallet, month: param }: { wallet: WalletView; month?: s
           <MonthNav month={month} today={today} path={`/contas/${wallet.id}`} />
           <p className="flex flex-wrap gap-x-5 text-ink-2"><span>Entrou <Money value={into} className="text-ink" /></span><span>Saiu <Money value={out} className="text-ink" /></span></p>
         </div>
-        {entries.length + transfers.length === 0 ? <Empty title={`Nada nesta conta em ${monthName(month, today)}`} /> : <EntryDays inWallet entries={entries} transfers={transfers} names={names} today={today} />}
+        {entries.length + transfers.length + moves.length === 0 ? <Empty title={`Nada nesta conta em ${monthName(month, today)}`} /> : <EntryDays inWallet entries={entries} transfers={transfers} moves={moves} names={names} today={today} />}
       </Panel>
     </>
   );
@@ -122,7 +126,7 @@ async function Card({ wallet, month: param }: { wallet: WalletView; month?: stri
             <div>
               <p className="text-3xl"><Money value={invoice?.total ?? 0} /></p>
               <p className="mt-1 text-ink-2">
-                <strong className="text-ink">{INVOICE_STATUS_LABEL[invoice?.status ?? (month > open ? "future" : month === open ? "open" : "empty")]}</strong>. Fecha em {formatDate(period.closesOn)}, vence {relativeDay(period.dueOn, today)}.
+                <strong className="text-ink">{INVOICE_STATUS_LABEL[invoice?.status ?? (month > open ? "future" : month === open ? "open" : "empty")]}</strong>. {period.closesOn <= today ? "Fechou" : "Fecha"} em {formatDate(period.closesOn)}, {period.dueOn < today ? "venceu" : "vence"} {relativeDay(period.dueOn, today)}.
               </p>
               {invoice && invoice.paid > 0 && <p className="mt-1 text-ink-2">Pago <Money value={invoice.paid} className="text-ink" />{invoice.left > 0 && <>, faltam <Money value={invoice.left} className="text-ink" /></>}</p>}
               {expected > 0 && <p className="mt-1 text-ink-2">Ainda devem entrar <Money value={expected} className="text-ink" /> de gastos fixos.</p>}

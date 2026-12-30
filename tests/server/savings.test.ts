@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { monthOutlook } from "@/domain/outlook";
+import { firstDay, lastDay, shiftMonth } from "@/domain/dates";
 import { tally, tallyBy } from "@/domain/ledger";
+import { sum } from "@/domain/money";
 import { listCategories, removeCategory, saveCategory } from "@/server/services/categories";
 import { addGoalEntry, listGoals, saveGoal } from "@/server/services/goals";
-import { addInvestmentEntry, listInvestments, saveInvestment } from "@/server/services/investments";
-import { loadHistory, loadMonth, savedInMonth } from "@/server/services/ledger";
+import { addInvestmentEntry, listInvestmentMoves, listInvestments, saveInvestment, type InvestmentInput } from "@/server/services/investments";
+import { loadHistory, loadLedger, loadMonth, savedInMonth } from "@/server/services/ledger";
 import { currentCdi, loadRates, type RateFetcher } from "@/server/services/rates";
 import { loadSample } from "@/server/services/sample";
-import { createTransaction } from "@/server/services/transactions";
+import { createTransaction, saveTransfer } from "@/server/services/transactions";
 import { listInvoices, listWallets } from "@/server/services/wallets";
 import { newPerson, testDb } from "./helpers";
 
@@ -15,11 +17,13 @@ const offline: RateFetcher = async () => {
   throw new Error("sem internet");
 };
 
+const STOCKS: InvestmentInput = { name: "Ações", institution: null, kind: "stock", indexer: "manual", rate: 0, maturity: null };
+
 describe("investimentos", () => {
   it("aporte sai da conta, conta como guardado e não vira gasto", async () => {
     const p = await newPerson();
     await createTransaction(p.ctx, p.entry(p.checking, { kind: "income", amount: 100_000 }));
-    const id = await saveInvestment(p.ctx, null, { name: "Ações", institution: null, kind: "stock", indexer: "manual", rate: 0, maturity: null });
+    const id = await saveInvestment(p.ctx, null, STOCKS);
     await addInvestmentEntry(p.ctx, id, { kind: "deposit", amount: 40_000, date: "2026-12-20", walletId: p.checking });
     expect(await p.balance(p.checking)).toBe(60_000);
     expect(await savedInMonth(p.ctx, "2026-12")).toBe(40_000);
@@ -31,6 +35,48 @@ describe("investimentos", () => {
     await expect(addInvestmentEntry(p.ctx, id, { kind: "withdrawal", amount: 45_001, date: "2026-12-20", walletId: p.checking })).rejects.toThrow("450,00");
     await addInvestmentEntry(p.ctx, id, { kind: "withdrawal", amount: 45_000, date: "2026-12-20", walletId: p.checking });
     expect(await p.balance(p.checking)).toBe(105_000);
+  });
+
+  it("o resgate precisa caber no que havia no dia dele", async () => {
+    const p = await newPerson();
+    const cdb = await saveInvestment(p.ctx, null, { ...STOCKS, name: "CDB", kind: "cdb", indexer: "prefixed", rate: 12 });
+    const move = (id: string, kind: "deposit" | "withdrawal" | "valuation", amount: number, date: string) => addInvestmentEntry(p.ctx, id, { kind, amount, date, walletId: null });
+    await move(cdb, "deposit", 50_000, "2026-12-10");
+    await expect(move(cdb, "withdrawal", 10_000, "2026-12-05")).rejects.toThrow(/Em 05\/12\/2026 o investimento valia R\$\s0,00/);
+    await move(cdb, "deposit", 50_000, "2026-12-16");
+    await expect(move(cdb, "withdrawal", 60_000, "2026-12-14")).rejects.toThrow("valia");
+    await move(cdb, "withdrawal", 40_000, "2026-12-14");
+
+    // Na bolsa, o preço de um dia qualquer só a pessoa sabe. Antes da primeira compra, não havia nada.
+    const stocks = await saveInvestment(p.ctx, null, STOCKS);
+    await move(stocks, "deposit", 40_000, "2026-12-10");
+    await move(stocks, "valuation", 90_000, "2026-12-18");
+    await expect(move(stocks, "withdrawal", 10_000, "2026-12-05")).rejects.toThrow("valia");
+    await move(stocks, "withdrawal", 60_000, "2026-12-15");
+  });
+
+  it("o que não saiu de uma conta não mexe no dinheiro do mês", async () => {
+    const p = await newPerson();
+    const id = await saveInvestment(p.ctx, null, STOCKS);
+    await addInvestmentEntry(p.ctx, id, { kind: "deposit", amount: 40_000, date: "2026-12-10", walletId: null });
+    expect(await savedInMonth(p.ctx, "2026-12")).toBe(0);
+    await addInvestmentEntry(p.ctx, id, { kind: "deposit", amount: 7_000, date: "2026-12-11", walletId: p.checking });
+    await addInvestmentEntry(p.ctx, id, { kind: "withdrawal", amount: 30_000, date: "2026-12-12", walletId: null });
+    expect(await savedInMonth(p.ctx, "2026-12")).toBe(7_000);
+  });
+
+  it("aplicações e resgates avulsos explicam o saldo no extrato da conta", async () => {
+    const p = await newPerson();
+    await createTransaction(p.ctx, p.entry(p.checking, { kind: "income", amount: 100_000, date: "2026-12-01" }));
+    await saveTransfer(p.ctx, null, { fromWalletId: p.checking, toWalletId: p.cash, amount: 10_000, date: "2026-12-05", description: null, invoiceMonth: null });
+    const id = await saveInvestment(p.ctx, null, STOCKS);
+    for (const [kind, amount, date, walletId] of [["deposit", 40_000, "2026-12-10", p.checking], ["withdrawal", 15_000, "2026-12-15", p.checking], ["deposit", 900, "2026-12-16", p.cash], ["valuation", 80_000, "2026-12-17", null]] as const) {
+      await addInvestmentEntry(p.ctx, id, { kind, amount, date, walletId });
+    }
+    const moves = await listInvestmentMoves(p.ctx, { walletId: p.checking, from: "2026-12-01", to: "2026-12-31" });
+    expect(moves.map(({ kind, name, amount, date }) => [kind, name, amount, date])).toEqual([["withdrawal", "Ações", 15_000, "2026-12-15"], ["deposit", "Ações", 40_000, "2026-12-10"]]);
+    expect(await p.balance(p.checking)).toBe(100_000 - 10_000 + sum(moves.map((m) => (m.kind === "deposit" ? -m.amount : m.amount))));
+    expect(await listInvestmentMoves(p.ctx, { walletId: p.checking, from: "2026-12-11", to: "2026-12-14" })).toEqual([]);
   });
 });
 
@@ -103,8 +149,8 @@ describe("dados de exemplo", () => {
     const p = await newPerson(today);
     await loadSample(p.ctx);
     const month = today.slice(0, 7);
-    const [entries, { entries: before, whole: history, since }, saved, wallets] = await Promise.all([
-      loadMonth(p.ctx, month), loadHistory(p.ctx, month), savedInMonth(p.ctx, month), listWallets(p.ctx),
+    const [entries, before, { whole: history, since }, saved, wallets] = await Promise.all([
+      loadMonth(p.ctx, month), loadLedger(p.ctx, firstDay(shiftMonth(month, -3)), lastDay(shiftMonth(month, -1))), loadHistory(p.ctx, month), savedInMonth(p.ctx, month), listWallets(p.ctx),
     ]);
     const expense = tally(entries, "expense");
     expect(entries.length).toBeGreaterThan(5);

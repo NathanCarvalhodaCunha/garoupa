@@ -75,7 +75,7 @@ async function Content() {
                 {current ? (
                   <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
                     <div>
-                      <p className="text-sm text-ink-2">Fatura {INVOICE_STATUS_LABEL[current.status].toLowerCase()}, vence {relativeDay(current.period.dueOn, today)}</p>
+                      <p className="text-sm text-ink-2">Fatura {INVOICE_STATUS_LABEL[current.status].toLowerCase()}, {current.period.dueOn < today ? "venceu" : "vence"} {relativeDay(current.period.dueOn, today)}</p>
                       <p className="text-2xl"><Money value={current.left} /></p>
                       {current.status === "open" && <p className="text-sm text-ink-2">Fecha {relativeDay(current.period.closesOn, today)}</p>}
                     </div>

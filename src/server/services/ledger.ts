@@ -113,9 +113,7 @@ export async function trackingSince({ db, userId }: Ctx): Promise<IsoDate | null
 }
 
 export interface History {
-  /** Os três últimos meses que já acabaram, com o que ficou sem pagar neles. */
-  entries: LedgerEntry[];
-  /** Desses, só os anotados por inteiro: é deles que sai toda média. */
+  /** Os três últimos meses que já acabaram, só os anotados por inteiro: é deles que sai toda média. */
   whole: LedgerEntry[];
   since: IsoDate | null;
 }
@@ -127,10 +125,13 @@ export async function loadHistory(ctx: Ctx, month: MonthKey): Promise<History> {
   const [entries, since] = await Promise.all([
     loadLedger(ctx, firstDay(shiftMonth(end, -3)), lastDay(shiftMonth(end, -1))), trackingSince(ctx),
   ]);
-  return { entries, whole: entries.filter((e) => isWholeMonth(monthOf(e.date), since)), since };
+  return { whole: entries.filter((e) => isWholeMonth(monthOf(e.date), since)), since };
 }
 
-/** Quanto foi guardado no mês: metas e investimentos, já descontadas as retiradas. */
+/**
+ * Quanto foi guardado no mês: metas e investimentos, já descontadas as retiradas. O que não saiu de
+ * uma conta, como o CDB antigo que a pessoa está cadastrando agora, não mexe no dinheiro do mês.
+ */
 export async function savedInMonth({ db, userId }: Ctx, month: MonthKey): Promise<Cents> {
   const range = [firstDay(month), lastDay(month)] as const;
   const [[goals], [investments]] = await Promise.all([
@@ -143,7 +144,7 @@ export async function savedInMonth({ db, userId }: Ctx, month: MonthKey): Promis
         total: sql<string>`coalesce(sum(case ${investmentEntry.kind} when 'deposit' then ${investmentEntry.amount} when 'withdrawal' then -${investmentEntry.amount} else 0 end), 0)`,
       })
       .from(investmentEntry)
-      .where(and(eq(investmentEntry.userId, userId), between(investmentEntry.date, ...range))),
+      .where(and(eq(investmentEntry.userId, userId), isNotNull(investmentEntry.walletId), between(investmentEntry.date, ...range))),
   ]);
   return Number(goals.total) + Number(investments.total);
 }

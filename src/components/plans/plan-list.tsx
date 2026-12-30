@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatDayMonth, monthName, monthOf, shortDay } from "@/domain/dates";
+import { formatDate, monthName, monthOf, shortDay } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
 import type { InstallmentPlan } from "@/server/services/transactions";
 import type { Names } from "../entry/entry-list";
@@ -41,7 +41,7 @@ function PlanRow({ plan, names, today }: { plan: InstallmentPlan; names: Names; 
           </span>
           <span className="mt-1.5 mb-1 block"><Steps count={plan.items.length} done={plan.paidCount} color={category?.color ?? "garoupa"} /></span>
           <span className="flex flex-wrap justify-between gap-x-3 text-sm text-ink-2">
-            <span>{next ? <>{missing === 1 ? "falta 1 parcela" : `faltam ${missing} parcelas`} de <Amount value={next.amount} /></> : `${plan.items.length} parcelas, terminou em ${formatDayMonth(last.date)}`}</span>
+            <span>{next ? <>{missing === 1 ? "falta 1 parcela" : `faltam ${missing} parcelas`} de <Amount value={next.amount} /></> : `${plan.items.length} parcelas, terminou em ${formatDate(last.date)}`}</span>
             {next && <span>acaba em {monthName(monthOf(last.date), today)}</span>}
           </span>
         </span>
@@ -68,7 +68,7 @@ function PlanRow({ plan, names, today }: { plan: InstallmentPlan; names: Names; 
                   type: "edit",
                   entry: {
                     key: next.id, transactionId: next.id, depositId: null, kind: "expense", description: plan.description, amount: next.amount, date: next.date, walletId: plan.walletId,
-                    categoryId: plan.categoryId, method: plan.method, status: "pending", recurringId: null, occurrenceDate: null, onCard: plan.method === "credit", invoiceMonth: next.invoiceMonth, notes: null,
+                    categoryId: plan.categoryId, method: plan.method, status: "pending", recurringId: null, occurrenceDate: null, onCard: plan.method === "credit", invoiceMonth: next.invoiceMonth, notes: next.notes,
                     installment: { groupId: plan.groupId, number: next.number, count: plan.count },
                   },
                 })}

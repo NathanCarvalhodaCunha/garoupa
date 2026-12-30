@@ -25,10 +25,11 @@ async function Content() {
   const [plans, names, cdi] = await Promise.all([listInstallmentPlans(ctx), getNames(), currentCdi(ctx.db, today)]);
   const open = plans.filter((p) => p.left > 0);
   const finished = plans.filter((p) => p.left === 0);
-  const items = open.flatMap((p) => p.items);
+  // A compra que terminou neste mês também pesou nele.
+  const items = plans.flatMap((p) => p.items);
   const months = monthRange(monthOf(today), 12);
   const perMonth = months.map((m) => sum(items.filter((i) => monthOf(i.date) === m).map((i) => i.amount)));
-  const last = items.map((i) => i.date).sort().at(-1);
+  const last = open.flatMap((p) => p.items).map((i) => i.date).sort().at(-1);
   // CDI ao mês, já sem os 20% de imposto de quem resgata entre seis meses e um ano.
   const monthlyRate = ((1 + cdi / 100) ** (1 / 12) - 1) * 100 * 0.8;
 

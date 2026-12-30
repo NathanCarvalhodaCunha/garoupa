@@ -39,7 +39,7 @@ async function Content() {
     <Panel className="flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0 max-w-[60ch]">
         <h2 className="text-lg">Reserva de emergência</h2>
-        <p className="mt-1 text-ink-2">Seus gastos têm ficado em <Amount value={usual} whole /> por mês. Seis meses disso dão <Amount value={reserve} whole />: é o colchão para um imprevisto ou uma demissão.</p>
+        <p className="mt-1 text-ink-2">Seus gastos têm ficado em <Amount value={usual} whole /> por mês. Seis meses disso, arredondando para cima, dão <Amount value={reserve} whole />: é o colchão para um imprevisto ou uma demissão.</p>
       </div>
       <NewGoal investments={investments} today={today} look="quiet" label="Criar essa meta" draft={{ name: "Reserva de emergência", target: reserve, color: "beija-flor" }} />
     </Panel>

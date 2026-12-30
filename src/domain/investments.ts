@@ -1,7 +1,7 @@
 import { addDays, addMonths, dayOf, daysInMonth, diffDays, firstDay, maxDate, minDate, monthOf, shiftMonth, type IsoDate, type MonthKey } from "./dates";
 import type { Note } from "./types";
 import { businessDaysBetween, isBusinessDay } from "./holidays";
-import type { Cents } from "./money";
+import { sum, type Cents } from "./money";
 
 export const INVESTMENT_KINDS = [
   "cdb", "lci_lca", "treasury", "savings", "fund", "stock", "fii", "etf", "crypto", "pension", "other",
@@ -319,6 +319,22 @@ const order = (entry: InvestmentEntry): number => ({ deposit: 0, withdrawal: 1, 
 
 /** CDI ao ano a partir da taxa diária publicada pelo Banco Central. */
 export const annualRate = (daily: number): number => ((1 + daily / 100) ** 252 - 1) * 100;
+
+/**
+ * Quanto a pessoa costuma aplicar por mês: o valor do meio dos últimos três meses, para uma aplicação
+ * grande e avulsa não parecer hábito. Os meses antes da primeira não contam, nem o que não saiu de uma conta.
+ */
+export function usualDeposit(entries: Array<InvestmentEntry & { walletId: string | null }>, today: IsoDate): Cents {
+  const made = entries.filter((e) => e.kind === "deposit" && e.walletId !== null);
+  if (made.length === 0) return 0;
+  const first = monthOf(made.map((e) => e.date).sort()[0]);
+  const totals = [3, 2, 1]
+    .map((n) => shiftMonth(monthOf(today), -n))
+    .filter((month) => month >= first)
+    .map((month) => sum(made.filter((e) => monthOf(e.date) === month).map((e) => e.amount)))
+    .sort((a, b) => a - b);
+  return totals[Math.floor((totals.length - 1) / 2)] ?? 0;
+}
 
 export interface GrowthPoint {
   month: number;

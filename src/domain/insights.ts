@@ -1,4 +1,4 @@
-import { addDays, dayOf, diffDays, monthOf, relativeDay, type IsoDate, type MonthKey } from "./dates";
+import { addDays, dayOf, diffDays, formatDayMonth, monthOf, relativeDay, type IsoDate, type MonthKey } from "./dates";
 import { groupBy } from "./group";
 import { isOverdue, isVariable, tallyBy } from "./ledger";
 import { formatMoney, formatPercent, sum, type Cents } from "./money";
@@ -75,6 +75,9 @@ export function findPriceChanges(
   return changes.sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before));
 }
 
+/** Até três nomes; o resto vira "e 2 outras". */
+const upToThree = (names: string[]): string => joinList(names.length > 3 ? [...names.slice(0, 3), plural(names.length - 3, "outra", "outras")] : names);
+
 export function buildInsights(input: {
   today: IsoDate;
   outlook: Outlook;
@@ -91,13 +94,13 @@ export function buildInsights(input: {
   const { today, outlook, entries, late = [], history, upcoming, categories, invoices, priceChanges } = input;
   const insights: Insight[] = [];
 
-  const overdue = [...late, ...entries].filter((e) => e.kind === "expense" && !e.onCard && isOverdue(e, today));
+  const overdue = [...late, ...entries].filter((e) => e.kind === "expense" && !e.onCard && isOverdue(e, today)).sort((a, b) => a.date.localeCompare(b.date));
   if (overdue.length) {
     insights.push({
       id: "overdue",
       tone: "alert",
       title: `${plural(overdue.length, "conta passou", "contas passaram")} do vencimento`,
-      detail: `${joinList(overdue.slice(0, 3).map((e) => e.description))}${overdue.length > 3 ? " e outras" : ""}. Se já pagou, é só confirmar.`,
+      detail: `${upToThree(overdue.map((e) => e.description))}. Se já pagou, é só confirmar.`,
       href: "/transacoes?situacao=pendentes",
     });
   }
@@ -151,7 +154,7 @@ export function buildInsights(input: {
       id: "soon",
       tone: "watch",
       title: `${plural(soon.length, "conta vence", "contas vencem")} nos próximos dias`,
-      detail: `${joinList(soon.slice(0, 3).map((e) => `${e.description} (${relativeDay(e.date, today)})`))}.`,
+      detail: `${upToThree(soon.map((e) => `${e.description} (${relativeDay(e.date, today)})`))}.`,
       href: "/transacoes?situacao=pendentes",
     });
   }
@@ -189,7 +192,7 @@ export function buildInsights(input: {
         id: `closing:${invoice.walletId}`,
         tone: "info",
         title: `O ${invoice.card} fecha ${relativeDay(invoice.closesOn, today)}`,
-        detail: `Compras a partir do fechamento só vencem em ${relativeDay(invoice.nextDueOn, today)}.`,
+        detail: `Compras a partir do fechamento só vencem em ${formatDayMonth(invoice.nextDueOn)}.`,
         href: `/contas/${invoice.walletId}`,
       });
     }

@@ -4,12 +4,12 @@ import { ShareBars } from "@/components/charts/share-bars";
 import { NewInvestment, Positions } from "@/components/investments/positions";
 import { GrowthSimulator } from "@/components/investments/simulator";
 import { Empty, Money, PageHeader, PageSkeleton, Panel } from "@/components/ui/basics";
-import { firstDay, monthOf, shiftMonth } from "@/domain/dates";
-import { INVESTMENT_CLASSES } from "@/domain/investments";
+import { INVESTMENT_CLASSES, usualDeposit } from "@/domain/investments";
 import { formatPercent, sum } from "@/domain/money";
 import { getWallets } from "@/server/page";
 import { listInvestments } from "@/server/services/investments";
 import { referenceRates } from "@/server/services/rates";
+import { comingDeposits } from "@/server/services/recurring";
 import { getCtx } from "@/server/session";
 
 export const metadata: Metadata = { title: "Investimentos" };
@@ -21,17 +21,15 @@ export default function Page() {
 async function Content() {
   const ctx = await getCtx();
   const { today } = ctx;
-  const [{ positions, ratesUpdated }, reference, wallets] = await Promise.all([listInvestments(ctx), referenceRates(ctx.db, today), getWallets()]);
+  const [{ positions, ratesUpdated }, reference, wallets, coming] = await Promise.all([listInvestments(ctx), referenceRates(ctx.db, today), getWallets(), comingDeposits(ctx)]);
   const accounts = wallets.filter((w) => !w.card);
   const net = sum(positions.map((p) => p.position.net));
   const invested = sum(positions.map((p) => p.position.invested));
   const items = INVESTMENT_CLASSES.map(({ key, name, note, kinds }) => ({
     key, name, note, value: sum(positions.filter((p) => (kinds as readonly string[]).includes(p.kind)).map((p) => p.position.net)),
   })).filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
-  // Média dos aportes dos últimos três meses fechados, para a simulação começar perto da realidade.
-  const [from, until] = [firstDay(shiftMonth(monthOf(today), -3)), firstDay(monthOf(today))];
-  const deposits = positions.flatMap((p) => p.entries).filter((e) => e.kind === "deposit" && e.date >= from && e.date < until);
-  const usual = Math.round(sum(deposits.map((e) => e.amount)) / 3 / 1000) * 1000;
+  // A simulação começa no que a pessoa já guarda: a soma dos investimentos fixos ou, sem eles, o costume dos últimos meses.
+  const usual = sum([...coming.values()].map((c) => c.perMonth)) || usualDeposit(positions.flatMap((p) => p.entries), today);
   const updated = ratesUpdated && reference.updated;
 
   return (

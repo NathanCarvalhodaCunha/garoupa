@@ -23,9 +23,9 @@ export const saveTransaction = action(withId(s.transactionInput), async (ctx, { 
 });
 export const deleteTransaction = action(only.extend({ scope: z.enum(["one", "following", "all"]) }), (ctx, { id, scope }) => transactions.deleteTransaction(ctx, id, scope));
 export const restoreTransactions = action(z.array(s.snapshot).max(200), (ctx, rows) => transactions.restoreTransactions(ctx, rows));
-export const setPaid = action(only.extend({ paid: z.boolean() }), (ctx, { id, paid }) => transactions.setPaid(ctx, id, paid));
+export const setPaid = action(only.extend({ paid: z.boolean(), date: s.date.optional() }), (ctx, { id, paid, date }) => transactions.setPaid(ctx, id, paid, date));
 export const saveTransfer = action(withId(s.transferInput), (ctx, { id, input }) => transactions.saveTransfer(ctx, id, input));
-export const settleAll = action(z.object({}), (ctx) => transactions.settleAll(ctx));
+export const settleAll = action(z.object({ keys: z.array(z.string().max(80)).min(1).max(2000) }), (ctx, { keys }) => transactions.settleAll(ctx, keys));
 export const unsettle = action(z.object({ paid: z.array(s.id).max(2000), confirmed: z.array(s.id).max(2000) }), (ctx, settled) => transactions.unsettle(ctx, settled));
 
 /* Fixos */

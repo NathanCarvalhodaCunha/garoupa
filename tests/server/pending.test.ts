@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRecurring } from "@/server/services/recurring";
 import {
-  createTransaction, listPending, listTransfers, saveTransfer, searchTransactions, settleAll, unsettle,
+  createTransaction, leftBehind, listPending, listTransfers, saveTransfer, searchTransactions, settleAll, unsettle,
 } from "@/server/services/transactions";
 import { listInvoices } from "@/server/services/wallets";
 import { newPerson } from "./helpers";
@@ -26,6 +26,32 @@ describe("pendentes", () => {
     await unsettle(p.ctx, settled);
     expect(await names()).toEqual(before);
     expect(await p.balance(p.checking)).toBe(0);
+  });
+
+  it("confirma só o que está na lista que a pessoa vê", async () => {
+    const p = await newPerson();
+    for (const [description, walletId] of [["Luz", p.checking], ["Feira", p.cash]] as const) {
+      await createTransaction(p.ctx, p.entry(walletId, { description, date: "2026-12-10", paid: false }));
+    }
+    const pending = () => listPending(p.ctx, "2026-12-31");
+    const onScreen = (await pending()).filter((e) => e.walletId === p.cash).map((e) => e.key);
+    expect(await settleAll(p.ctx, onScreen)).toEqual({ paid: [expect.any(String)], confirmed: [] });
+    expect((await pending()).map((e) => e.description)).toEqual(["Luz"]);
+    expect([await p.balance(p.checking), await p.balance(p.cash)]).toEqual([0, -10_000]);
+  });
+
+  it("o que ficou para trás continua contando depois de meses; receita, cartão e o mês atual ficam de fora", async () => {
+    const p = await newPerson();
+    const owe = (description: string, date: string, kind: "expense" | "income" = "expense") =>
+      createTransaction(p.ctx, p.entry(p.checking, { description, date, kind, paid: false }));
+    await owe("Dentista", "2026-11-28");
+    await owe("Conserto", "2026-06-10");
+    await owe("Deste mês", "2026-12-05");
+    await owe("Reembolso", "2026-11-10", "income");
+    await createRecurring(p.at("2026-10-01"), {
+      kind: "expense", description: "Filmes", amount: 4_000, walletId: await p.card(), categoryId: null, method: "credit", frequency: "monthly", nextDate: "2026-10-15", endDate: null, autopay: false, investmentId: null,
+    });
+    expect((await leftBehind(p.ctx)).map((e) => `${e.date} ${e.description}`)).toEqual(["2026-06-10 Conserto", "2026-11-28 Dentista"]);
   });
 
   it("não mexe no que é de outra pessoa", async () => {
@@ -58,6 +84,17 @@ describe("transferências", () => {
     await move("2026-12-01");
     expect(await listTransfers(p.ctx, { from: "2026-12-01", to: "2026-12-31" })).toHaveLength(1);
     expect(await listTransfers(p.ctx, { walletId: await p.card() })).toHaveLength(0);
+  });
+
+  it("a busca acha a transferência em qualquer mês, sem ligar para acento", async () => {
+    const p = await newPerson();
+    const move = (description: string, date: string) => saveTransfer(p.ctx, null, { fromWalletId: p.checking, toWalletId: p.cash, amount: 1_000, date, description, invoiceMonth: null });
+    await move("Poupança do João", "2026-03-10");
+    await move("100% guardado", "2026-12-10");
+    const find = async (text: string) => (await listTransfers(p.ctx, { text })).map((t) => t.description);
+    expect(await find("POUPANCA do joao")).toEqual(["Poupança do João"]);
+    expect(await find("%")).toEqual(["100% guardado"]);
+    expect(await find("aluguel")).toEqual([]);
   });
 });
 

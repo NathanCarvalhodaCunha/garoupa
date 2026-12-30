@@ -31,6 +31,22 @@ describe("avisos do painel", () => {
     expect(insights([entry({ status: "pending", date: "2026-12-14", onCard: true })]).some((i) => i.id === "overdue")).toBe(false);
   });
 
+  it("cita até três contas, da mais antiga para a mais nova, e diz quantas faltaram", () => {
+    const names = ["Água", "Luz", "Gás", "Internet", "Aluguel"];
+    const pending = names.map((description, i) => entry({ status: "pending", date: `2026-12-0${i + 1}`, description })).reverse();
+    const detail = (count: number) => insights(pending.slice(-count)).find((i) => i.id === "overdue")?.detail;
+    expect(detail(3)).toBe("Água, Luz e Gás. Se já pagou, é só confirmar.");
+    expect(detail(4)).toBe("Água, Luz, Gás e 1 outra. Se já pagou, é só confirmar.");
+    expect(detail(5)).toBe("Água, Luz, Gás e 2 outras. Se já pagou, é só confirmar.");
+    const upcoming = names.map((description) => entry({ status: "pending", date: "2026-12-16", description }));
+    expect(insights([], { upcoming }).find((i) => i.id === "soon")?.detail).toBe("Água (amanhã), Luz (amanhã), Gás (amanhã) e 2 outras.");
+  });
+
+  it("o fechamento da fatura diz em que dia vence a próxima", () => {
+    const invoice = { walletId: "roxo", card: "Roxo", closesOn: "2026-12-17", nextDueOn: "2027-02-05", status: "open", dueOn: "2027-01-05", left: 10_000 };
+    expect(insights([], { invoices: [invoice] }).find((i) => i.id === "closing:roxo")?.detail).toBe("Compras a partir do fechamento só vencem em 05/02.");
+  });
+
   it("o que é urgente vem primeiro e boa notícia não aparece junto de alerta", () => {
     const list = insights([entry({ amount: 60_000 }), entry({ status: "pending", date: "2026-12-14" })], {
       upcoming: [entry({ status: "pending", date: "2026-12-17", description: "Internet" })],

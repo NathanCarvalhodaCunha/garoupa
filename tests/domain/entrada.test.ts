@@ -35,6 +35,29 @@ describe("lançar escrevendo", () => {
     ["tênis 300 em 3 vezes no Nubank", { description: "Tênis", amount: 30000, installments: 3, walletId: "nu" }],
   ])("%s", (text, expected) => expect(read(text)).toMatchObject(expected));
 
+  it("sem o ano, vale o dia mais perto de hoje", () => {
+    const on = (today: string, text: string) => parseQuickEntry(text, { today, wallets: [...wallets] }).date;
+    expect(on("2027-01-05", "mercado 80 28/12")).toBe("2026-12-28");
+    expect(on("2026-12-20", "dentista 200 05/01")).toBe("2027-01-05");
+    // Longe dos dois lados, vale este ano. O que já foi pago nunca fica no futuro.
+    expect(on("2027-01-05", "curso 300 20/05")).toBe("2027-05-20");
+    expect(on("2027-01-05", "paguei 80 de luz 20/05")).toBe("2026-05-20");
+    expect(on("2027-01-05", "mercado 80 28/12/2025")).toBe("2025-12-28");
+    expect(on("2027-01-05", "mercado 80 31/02")).toBe("2027-01-05");
+  });
+
+  it("um fixo escrito depois do dia começa no mês que vem", () => {
+    expect(read("aluguel 1200 todo mês dia 5")).toMatchObject({ frequency: "monthly", amount: 120000, date: "2027-01-05" });
+    expect(read("aluguel 1200 todo mês dia 28")).toMatchObject({ frequency: "monthly", date: "2026-12-28" });
+    expect(read("paguei aluguel 1200 todo mês dia 5")).toMatchObject({ frequency: "monthly", date: "2026-12-05" });
+  });
+
+  it("\"todo dia 5\" também é um fixo, mas \"todo dia\" sozinho não", () => {
+    expect(read("aluguel 1200 todo dia 5")).toMatchObject({ frequency: "monthly", amount: 120000, date: "2027-01-05", description: "Aluguel" });
+    expect(read("todo dia 28 internet 99,90")).toMatchObject({ frequency: "monthly", amount: 9990, date: "2026-12-28", description: "Internet" });
+    expect(read("café 5 todo dia")).toMatchObject({ frequency: null, amount: 500 });
+  });
+
   it("não inventa valor quando não há", () => {
     expect(read("mercado ontem")).toMatchObject({ amount: null, description: "Mercado" });
     expect(read("")).toMatchObject({ amount: null, description: "" });
@@ -53,6 +76,7 @@ describe("categoria sugerida", () => {
     expect(suggest("Almoço de domingo")).toBe("restaurante");
     expect(suggest("Uber para casa")).toBe("transporte");
     expect(suggest("Remédio")).toBe("saude");
+    expect(suggest("Sobrancelha")).toBe("beleza");
     expect(suggest("xyz")).toBeNull();
   });
   it("aprende com o que a pessoa já fez", () => {

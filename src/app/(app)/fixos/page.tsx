@@ -78,8 +78,8 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
             <div className="mb-3"><MonthNav month={month} today={today} path="/fixos" /></div>
             <FixedCalendar
               month={month} today={today}
-              items={calendar.map(({ rule, date, done }) => ({
-                key: `${rule.id}:${date}`, date, done, description: rule.description, amount: rule.amount, kind: rule.kind,
+              items={calendar.map(({ rule, date, amount, done }) => ({
+                key: `${rule.id}:${date}`, date, done, description: rule.description, amount, kind: rule.kind,
                 note: rule.kind === "investment" ? "mico" : (rule.categoryId && names.categories[rule.categoryId]?.color) || "lobo-guara",
               }))}
             />

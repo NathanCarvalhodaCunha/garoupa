@@ -57,7 +57,7 @@ export function EntryWindows({ book }: { book: Book }) {
 
 const CONFIRM: Record<FixedKind, { title: string; when: string; day: string }> = {
   expense: { title: "Confirmar pagamento", when: "com vencimento em", day: "Paguei em" },
-  income: { title: "Confirmar recebimento", when: "com vencimento em", day: "Recebi em" },
+  income: { title: "Confirmar recebimento", when: "previsto para", day: "Recebi em" },
   investment: { title: "Confirmar aplicação", when: "com aplicação prevista para", day: "Apliquei em" },
 };
 

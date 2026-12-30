@@ -28,12 +28,19 @@ async function connect(): Promise<Db> {
   return url ? connectPostgres(url) : connectLocal(path.resolve(env().LOCAL_DB_DIR));
 }
 
+/**
+ * O `pg` já confere o certificado inteiro em "require", mas avisa a cada conexão que isso vai
+ * mudar. Pedir "verify-full" deixa escrito o que ele faz hoje.
+ */
+export const strictSsl = (url: string): string =>
+  /[?&]uselibpqcompat=true(&|$)/.test(url) ? url : url.replace(/([?&]sslmode=)(prefer|require|verify-ca)(?=&|$)/, "$1verify-full");
+
 async function connectPostgres(url: string): Promise<Db> {
   const [{ drizzle }, { Pool }] = await Promise.all([import("drizzle-orm/node-postgres"), import("pg")]);
   const { VERCEL } = env();
   // Na Vercel cada visita pode abrir um processo novo: lá as tabelas são atualizadas no deploy.
   if (!VERCEL) await migratePostgres(url);
-  const pool = new Pool({ connectionString: url, max: VERCEL ? 3 : 10 });
+  const pool = new Pool({ connectionString: strictSsl(url), max: VERCEL ? 3 : 10 });
   // Uma conexão ociosa que cai não pode derrubar o servidor; a próxima consulta abre outra.
   pool.on("error", (error) => console.error("Conexão ociosa com o banco caiu:", error.message));
   return drizzle(pool, { schema }) as unknown as Db;
@@ -42,7 +49,7 @@ async function connectPostgres(url: string): Promise<Db> {
 /** Cria ou atualiza as tabelas. A trava faz dois processos iniciando juntos esperarem a vez. */
 export async function migratePostgres(url: string): Promise<void> {
   const [{ drizzle }, { migrate }, { Client }] = await Promise.all([import("drizzle-orm/node-postgres"), import("drizzle-orm/node-postgres/migrator"), import("pg")]);
-  const client = new Client({ connectionString: url });
+  const client = new Client({ connectionString: strictSsl(url) });
   await client.connect();
   try {
     await client.query("select pg_advisory_lock(8811042)");

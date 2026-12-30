@@ -21,7 +21,7 @@ export function useEntryActions() {
         const id = entry.transactionId;
         return run(() => setPaid({ id, paid: true }), () => {
           options.done?.();
-          undo(label, () => setPaid({ id, paid: false }));
+          undo(label, () => setPaid({ id, paid: false, date: entry.date }));
         });
       }
       run(
@@ -33,9 +33,14 @@ export function useEntryActions() {
       );
     },
     reopen(entry: LedgerEntry) {
-      const id = (entry.transactionId ?? entry.depositId)!;
-      if (entry.recurringId) run(() => unconfirmOccurrence({ id }), () => toast("Voltou para pendente"));
-      else run(() => setPaid({ id, paid: false }), () => undo("Voltou para pendente", () => setPaid({ id, paid: true })));
+      const { transactionId: id, recurringId, occurrenceDate, date, amount, onCard } = entry;
+      const label = "Voltou para pendente";
+      // Na conta, o lançamento fica e só deixa de estar pago. No cartão e no investimento não existe "a pagar": o registro sai e o fixo volta a prever a data.
+      if (id && !onCard) return run(() => setPaid({ id, paid: false, date: occurrenceDate ?? date }), () => undo(label, () => setPaid({ id, paid: true, date })));
+      run(
+        () => unconfirmOccurrence({ id: (id ?? entry.depositId)! }),
+        () => undo(label, () => confirmOccurrence({ recurringId: recurringId!, date: occurrenceDate!, amount, paidOn: onCard ? null : date })),
+      );
     },
     skip(entry: LedgerEntry) {
       const input = { recurringId: entry.recurringId!, date: entry.occurrenceDate! };

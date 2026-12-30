@@ -22,7 +22,7 @@ export function CashOrInstallments({ monthlyRate }: { monthlyRate: number }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Preço à vista">{(p) => <MoneyInput {...p} value={cash} onChange={setCash} />}</Field>
         <Field label="Total parcelado">{(p) => <MoneyInput {...p} value={total} onChange={setTotal} />}</Field>
-        <Field label="Parcelas">{(p) => <Input {...p} type="number" inputMode="numeric" min={2} max={120} value={count} onChange={(e) => setCount(Number(e.target.value))} />}</Field>
+        <Field label="Parcelas">{(p) => <Input {...p} type="number" inputMode="numeric" min={2} max={120} value={count || ""} onChange={(e) => setCount(Number(e.target.value))} />}</Field>
         <Field label="Primeira parcela">
           {(p) => <Select {...p} value={firstIn} onChange={(e) => setFirstIn(Number(e.target.value))}><option value={0}>Na hora</option><option value={1}>Daqui a 1 mês</option><option value={2}>Daqui a 2 meses</option></Select>}
         </Field>

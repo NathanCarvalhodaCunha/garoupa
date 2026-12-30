@@ -39,7 +39,7 @@ export function GrowthSimulator({ cdi, ipca, savings, monthly: usual }: { cdi: n
       <div className="grid content-start gap-4 sm:grid-cols-2">
         <Field label="Começando com">{(p) => <MoneyInput {...p} value={initial} onChange={setInitial} />}</Field>
         <Field label="Guardando por mês">{(p) => <MoneyInput {...p} value={monthly} onChange={setMonthly} />}</Field>
-        <Field className="sm:col-span-2" label="Por quantos anos">{(p) => <Input {...p} type="number" inputMode="numeric" min={1} max={50} value={years} onChange={(e) => setYears(Number(e.target.value))} />}</Field>
+        <Field className="sm:col-span-2" label="Por quantos anos">{(p) => <Input {...p} type="number" inputMode="numeric" min={1} max={50} value={years || ""} onChange={(e) => setYears(Number(e.target.value))} />}</Field>
         <Field className="sm:col-span-2" label="Onde">{(p) => <Select {...p} value={place} onChange={(e) => setPlace(e.target.value as Place)}>{Object.entries(options).map(([key, o]) => <option key={key} value={key}>{o.label}</option>)}</Select>}</Field>
         {place === "custom" && <Field className="sm:col-span-2" label="Taxa (% ao ano)">{(p) => <Input {...p} inputMode="decimal" value={custom} onChange={(e) => setCustom(e.target.value)} />}</Field>}
       </div>

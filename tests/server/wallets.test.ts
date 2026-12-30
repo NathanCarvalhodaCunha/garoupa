@@ -28,6 +28,21 @@ describe("saldo das contas", () => {
     expect((await loadMonth(p.ctx, "2026-12")).filter((e) => e.kind === "expense")).toEqual([]);
   });
 
+  it("desfazer um pagamento adiantado devolve o vencimento", async () => {
+    const p = await newPerson();
+    const [id] = await createTransaction(p.ctx, p.entry(p.checking, { date: "2026-12-28", paid: false }));
+    await setPaid(p.ctx, id, true);
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ date: "2026-12-20", status: "done" }]);
+    await setPaid(p.ctx, id, false, "2026-12-28");
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ date: "2026-12-28", status: "pending" }]);
+  });
+
+  it("a parcela leva junto a observação, para ela não se perder ao editar", async () => {
+    const p = await newPerson();
+    await createTransaction(p.ctx, p.entry(p.checking, { amount: 20_000, installments: 2, notes: "Garantia até 2028" }));
+    expect((await listInstallmentPlans(p.ctx))[0].items.map((i) => i.notes)).toEqual(["Garantia até 2028", "Garantia até 2028"]);
+  });
+
   it("ajustar o saldo não cria gasto falso", async () => {
     const p = await newPerson();
     await createTransaction(p.ctx, p.entry(p.checking, { amount: 5_000 }));

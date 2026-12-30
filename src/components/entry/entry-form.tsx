@@ -132,7 +132,7 @@ export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Bo
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={repeat === "fixed" ? "Próximo vencimento" : repeat === "split" ? "Data da compra" : "Data"} error={form.errorFor("date")}>
+        <Field label={repeat === "fixed" ? (kind === "income" ? "Próximo recebimento" : "Próximo vencimento") : repeat === "split" ? "Data da compra" : "Data"} error={form.errorFor("date")}>
           {(p) => <Input {...p} type="date" value={date} onChange={(e) => { setDate(e.target.value); setInvoice(null); }} required />}
         </Field>
         {kind !== "transfer" && <CategoryField options={options} value={categoryId} onChange={setChosen} error={form.errorFor("categoryId")} hint={chosen === undefined && suggested ? "Escolhida pela descrição." : undefined} />}
@@ -154,7 +154,7 @@ export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Bo
       {repeat === "split" && kind === "expense" && (
         <div className="grid items-end gap-4 sm:grid-cols-2">
           <Field label="Em quantas vezes" error={form.errorFor("installments")}>
-            {(p) => <Input {...p} type="number" inputMode="numeric" min={2} max={120} value={count} onChange={(e) => setCount(Number(e.target.value))} />}
+            {(p) => <Input {...p} type="number" inputMode="numeric" min={2} max={120} required value={count || ""} onChange={(e) => setCount(Number(e.target.value))} />}
           </Field>
           {parts && <p className="pb-2 text-ink-2">{parts[0] === parts[count - 1] ? <>{count} de <strong className="text-ink"><Amount value={parts[0]} /></strong></> : <>1 de <strong className="text-ink"><Amount value={parts[0]} /></strong> e as outras de <strong className="text-ink"><Amount value={parts[count - 1]} /></strong></>}</p>}
         </div>

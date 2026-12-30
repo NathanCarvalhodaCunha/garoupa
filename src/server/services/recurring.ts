@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, between, eq, gte, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { addDays, addMonths, firstDay, type IsoDate, type MonthKey } from "../../domain/dates";
 import type { FixedDeposits } from "../../domain/goals";
 import type { Cents } from "../../domain/money";
@@ -121,10 +121,12 @@ export async function comingDeposits(ctx: Ctx): Promise<Map<string, FixedDeposit
   return found;
 }
 
+const NEXT: Record<FixedKind, string> = { expense: "do próximo vencimento", income: "do próximo recebimento", investment: "da próxima aplicação" };
+
 /** Confere o que chegou e devolve o que cada tipo de fixo guarda do seu jeito. */
 async function validate(ctx: Ctx, input: RecurringInput): Promise<Pick<RecurringInput, "description" | "method" | "categoryId" | "investmentId">> {
   const { db, userId } = ctx;
-  if (input.endDate && input.endDate < input.nextDate) throw new UserError(`O fim precisa ser depois ${input.kind === "investment" ? "da próxima aplicação" : "do próximo vencimento"}.`, "endDate");
+  if (input.endDate && input.endDate < input.nextDate) throw new UserError(`O fim precisa ser depois ${NEXT[input.kind]}.`, "endDate");
   const card = cardOf(await getWallet(ctx, input.walletId));
   if (input.kind === "investment") {
     if (card) throw new UserError("Escolha uma conta, não um cartão.", "walletId");
@@ -206,23 +208,35 @@ export async function dropRules({ db, userId }: Ctx, ids: string[]): Promise<voi
   await db.delete(recurring).where(and(eq(recurring.userId, userId), inArray(recurring.id, ids)));
 }
 
-/** Vencimentos de um período, com o que já foi pago: alimenta o calendário. */
+/** Os fixos de um período, com o que já foi pago e por quanto: alimenta o calendário. */
 export async function recurringCalendar(ctx: Ctx, from: IsoDate, to: IsoDate) {
-  const [rules, settled, skipped] = await Promise.all([
+  const { db, userId } = ctx;
+  const [rules, payments, deposits, skipped] = await Promise.all([
     listRecurring(ctx),
-    settledOccurrences(ctx, from, to),
-    ctx.db
+    db
+      .select({ id: transaction.recurringId, date: transaction.occurrenceDate, amount: transaction.amount, paid: transaction.paid })
+      .from(transaction)
+      .where(and(eq(transaction.userId, userId), isNotNull(transaction.recurringId), between(transaction.occurrenceDate, from, to))),
+    db
+      .select({ id: investmentEntry.recurringId, date: investmentEntry.occurrenceDate, amount: investmentEntry.amount })
+      .from(investmentEntry)
+      .where(and(eq(investmentEntry.userId, userId), isNotNull(investmentEntry.recurringId), between(investmentEntry.occurrenceDate, from, to))),
+    db
       .select({ id: recurringSkip.recurringId, date: recurringSkip.occurrenceDate })
       .from(recurringSkip)
-      .where(and(eq(recurringSkip.userId, ctx.userId), gte(recurringSkip.occurrenceDate, from))),
+      .where(and(eq(recurringSkip.userId, userId), between(recurringSkip.occurrenceDate, from, to))),
   ]);
+  const made = [...payments, ...deposits.map((row) => ({ ...row, paid: true }))];
   const skips = new Set(skipped.map((s) => occurrenceKey(s.id, s.date)));
   return rules
-    .filter((rule) => !rule.paused)
-    .flatMap((rule) =>
-      occurrencesBetween(rule, from, to)
-        .filter((date) => !skips.has(occurrenceKey(rule.id, date)))
-        .map((date) => ({ rule, date, done: settled.has(occurrenceKey(rule.id, date)) })),
-    )
+    .flatMap((rule) => {
+      // O que já foi pago continua no dia dele, mesmo que depois o fixo tenha mudado ou parado.
+      const registered = new Map(made.filter((row) => row.id === rule.id).map((row) => [row.date!, row]));
+      const expected = rule.paused ? [] : occurrencesBetween(rule, from, to).filter((date) => !skips.has(occurrenceKey(rule.id, date)));
+      return [...new Set([...registered.keys(), ...expected])].map((date) => {
+        const row = registered.get(date);
+        return { rule, date, amount: row?.amount ?? rule.amount, done: row?.paid ?? false };
+      });
+    })
     .sort((a, b) => a.date.localeCompare(b.date));
 }

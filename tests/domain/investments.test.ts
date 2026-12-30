@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "@/domain/dates";
 import { businessDaysBetween } from "@/domain/holidays";
-import { annualRate, compareCashAndInstallments, growthFactor, incomeTaxRate, iofRate, simulateGrowth, valuePosition, type RateTable } from "@/domain/investments";
+import { annualRate, compareCashAndInstallments, growthFactor, incomeTaxRate, iofRate, simulateGrowth, usualDeposit, valuePosition, type RateTable } from "@/domain/investments";
 
 const flat = (from: string, days: number, value: number) =>
   new Map(Array.from({ length: days }, (_, i) => [addDays(from, i), value] as const));
@@ -118,6 +118,29 @@ describe("posição", () => {
       { kind: "valuation", amount: 1, date: "2027-01-01" },
     ], "2026-08-01", {});
     expect(p).toMatchObject({ invested: 60_000, gross: 72_000, gain: 12_000, taxKnown: false });
+  });
+});
+
+describe("quanto a pessoa costuma aplicar", () => {
+  const deposits = (...list: Array<[date: string, amount: number]>) => list.map(([date, amount]) => ({ kind: "deposit" as const, amount, date, walletId: "conta" as string | null }));
+
+  it("quem começou há pouco não vê o costume dividido por três", () => {
+    const made = deposits(["2027-01-05", 50_000], ["2027-02-05", 50_000], ["2027-03-05", 50_000], ["2027-04-05", 50_000]);
+    for (const today of ["2027-02-20", "2027-03-20", "2027-04-20"]) expect(usualDeposit(made, today), today).toBe(50_000);
+    expect(usualDeposit(made, "2027-01-20")).toBe(0);
+    expect(usualDeposit([], "2027-01-20")).toBe(0);
+  });
+
+  it("uma aplicação grande e avulsa não vira hábito", () => {
+    const made = deposits(["2027-01-05", 20_000], ["2027-02-05", 20_000], ["2027-02-10", 900_000], ["2027-03-05", 20_000]);
+    expect(usualDeposit(made, "2027-04-20")).toBe(20_000);
+    expect(usualDeposit(deposits(["2027-01-05", 900_000]), "2027-04-20")).toBe(0);
+  });
+
+  it("resgate, valor informado e o que não saiu de uma conta ficam de fora", () => {
+    const made = deposits(["2027-01-05", 50_000]);
+    expect(usualDeposit([...made, { ...made[0], kind: "withdrawal" }, { ...made[0], kind: "valuation" }, { ...made[0], walletId: null }], "2027-02-20")).toBe(50_000);
+    expect(usualDeposit([{ ...made[0], walletId: null }], "2027-02-20")).toBe(0);
   });
 });
 

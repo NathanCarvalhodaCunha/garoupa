@@ -9,6 +9,7 @@ import { allocateMonth, monthOutlook, usualSpending } from "@/domain/outlook";
 import { getCategories, monthParam } from "@/server/page";
 import { loadHistory, loadMonth, savedInMonth } from "@/server/services/ledger";
 import { expenseFrequencies } from "@/server/services/recurring";
+import { leftBehind } from "@/server/services/transactions";
 import { getCtx, getPrefs } from "@/server/session";
 
 export const metadata: Metadata = { title: "Orçamento" };
@@ -21,10 +22,13 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
   const ctx = await getCtx();
   const { today } = ctx;
   const month = monthParam((await searchParams).mes, today);
-  const [prefs, categories, entries, { whole: history }, fixed, saved] = await Promise.all([
+  const current = month === monthOf(today);
+  const [prefs, categories, entries, { whole: history, since }, fixed, saved, late] = await Promise.all([
     getPrefs(), getCategories(), loadMonth(ctx, month), loadHistory(ctx, month), expenseFrequencies(ctx, month), savedInMonth(ctx, month),
+    current ? leftBehind(ctx) : [],
   ]);
-  const outlook = monthOutlook({ month, today, entries, history, limit: prefs.monthlyLimit, saved });
+  // As mesmas contas do Painel: o que ficou para trás sai do dinheiro deste mês, mas não do limite da categoria.
+  const outlook = monthOutlook({ month, today, entries: [...late, ...entries], history, since, limit: prefs.monthlyLimit, saved });
   const totals = (kind: "expense" | "income") => new Map(tallyBy(entries, kind, (e) => e.categoryId).map((t) => [t.key, t.total]));
   const [spent, received, usual] = [totals("expense"), totals("income"), usualSpending(history, fixed)];
   const row = (category: (typeof categories)[number]): BudgetRow => ({
@@ -34,7 +38,6 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
   const limited = rows.filter((r) => r.category.budget).sort((a, b) => b.spent / b.category.budget! - a.spent / a.category.budget!);
   const free = rows.filter((r) => !r.category.budget).sort((a, b) => b.spent - a.spent || b.usual - a.usual);
   const plan = allocateMonth(outlook, limited.map((r) => ({ budget: r.category.budget!, spent: r.spent })));
-  const current = month === monthOf(today);
   const uncategorized = spent.get(null) ?? 0;
 
   return (

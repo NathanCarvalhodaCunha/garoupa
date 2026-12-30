@@ -93,7 +93,7 @@ export function MonthlyLimit({ limit, income }: { limit: Cents | null; income: C
           onSubmit={(event) => {
             event.preventDefault();
             if (source === "limit" && amount === null) return form.fail("Diga o valor do teto.", "monthlyLimit");
-            form.save(() => savePreferences({ monthlyLimit: source === "limit" ? amount : null }), () => { setOpen(false); toast("Teto salvo"); });
+            form.save(() => savePreferences({ monthlyLimit: source === "limit" ? amount : null }), () => { setOpen(false); toast(source === "limit" ? "Teto salvo" : "O mês vale tudo que entra"); });
           }}
         >
           <Segmented label="Base do mês" value={source} options={SOURCES} onChange={setSource} />

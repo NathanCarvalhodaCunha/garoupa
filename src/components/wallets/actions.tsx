@@ -25,7 +25,7 @@ export function NewWallet({ kind = "checking", label = "Nova conta", look }: { k
 }
 
 export const TransferButton = () => (
-  <Button look="quiet" onClick={() => openWindow({ type: "new", draft: { kind: "transfer" } })}><ArrowsLeftRightIcon size={18} aria-hidden />Transferir</Button>
+  <Button look="quiet" onClick={() => openWindow({ type: "new", draft: { kind: "transfer" } })}><ArrowsLeftRightIcon size={18} aria-hidden className="max-[22rem]:hidden" />Transferir</Button>
 );
 
 export const PayInvoice = ({ cardId, amount, month, from, small }: { cardId: string; amount: Cents; month: string; from: string | null; small?: boolean }) => (

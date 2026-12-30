@@ -43,7 +43,7 @@ export function FixedCalendar({ month, today, items }: { month: MonthKey; today:
           return (
             <button
               key={date} type="button" aria-pressed={date === selected} onClick={() => setPicked(date)}
-              aria-label={`${relativeDay(date, today)}: ${plural(day.length, "vencimento", "vencimentos")}`}
+              aria-label={`${relativeDay(date, today)}: ${plural(day.length, "fixo", "fixos")}`}
               className={cx("flex min-h-13 min-w-0 flex-col items-center gap-1 border-t pt-1 pb-1 text-left transition-colors md:min-h-21 md:items-stretch md:px-0.5", date === selected ? "border-accent bg-well" : "border-line hover:bg-well")}
             >
               {number}
