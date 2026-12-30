@@ -1,6 +1,6 @@
 import { addDays, dayOf, diffDays, monthOf, relativeDay, type IsoDate, type MonthKey } from "./dates";
 import { groupBy } from "./group";
-import { isOverdue, tallyBy } from "./ledger";
+import { isOverdue, isVariable, tallyBy } from "./ledger";
 import { formatMoney, formatPercent, sum, type Cents } from "./money";
 import type { Outlook } from "./outlook";
 import { yearlyAmount, type Frequency } from "./recurrence";
@@ -17,8 +17,9 @@ export interface Insight {
 }
 
 /**
- * Compara o mês com a média dos anteriores até o mesmo dia. Comparar um mês
- * pela metade com meses inteiros faria todo começo de mês parecer economia.
+ * Compara o dia a dia do mês com a média dos anteriores até o mesmo dia. Comparar
+ * um mês pela metade com meses inteiros faria todo começo de mês parecer economia.
+ * Fixo e parcela ficam de fora: o que começou no mês passado ficaria sempre acima da média.
  */
 export function categoryShifts(input: {
   entries: LedgerEntry[];
@@ -29,7 +30,7 @@ export function categoryShifts(input: {
   const day = dayOf(today);
   const months = new Set(history.map((e) => monthOf(e.date)));
   if (months.size === 0) return [];
-  const upToNow = (list: LedgerEntry[]) => list.filter((e) => e.status === "done" && dayOf(e.date) <= day);
+  const upToNow = (list: LedgerEntry[]) => list.filter((e) => isVariable(e) && e.status === "done" && dayOf(e.date) <= day);
   const current = new Map(tallyBy(upToNow(entries), "expense", (e) => e.categoryId).map((t) => [t.key, t.total]));
   const past = new Map(tallyBy(upToNow(history), "expense", (e) => e.categoryId).map((t) => [t.key, t.total]));
   return [...new Set([...current.keys(), ...past.keys()])]
@@ -176,7 +177,7 @@ export function buildInsights(input: {
       id: "shift",
       tone: up ? "watch" : "good",
       title: `${name}: ${formatMoney(Math.abs(shift.change))} ${up ? "acima" : "abaixo"} do seu normal`,
-      detail: `Até hoje foram ${formatMoney(shift.current)}; nos últimos meses, nesta altura, a média era ${formatMoney(shift.usual)}.`,
+      detail: `Até hoje foram ${formatMoney(shift.current)}, sem contar fixos e parcelas. Nesta altura do mês, costumam ser ${formatMoney(shift.usual)}.`,
       href: "/analises",
     });
   }

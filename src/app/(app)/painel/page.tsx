@@ -36,14 +36,14 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
   // No fim do mês os vencimentos dos primeiros dias do próximo já importam.
   const horizon = maxDate(until, addDays(today, 10));
 
-  const [prefs, book, names, wallets, categories, ledger, history, saved, changes] = await Promise.all([
+  const [prefs, book, names, wallets, categories, ledger, { entries: before, whole: history, since }, saved, changes] = await Promise.all([
     getPrefs(), getBook(), getNames(), getWallets(), getCategories(),
     loadLedger(ctx, dateIn(month, 1), current ? horizon : until), loadHistory(ctx, month), savedInMonth(ctx, month), priceChanges(ctx, month),
   ]);
   const entries = ledger.filter((e) => e.date <= until);
   // Conta ou investimento que ficou para trás ainda vai sair do dinheiro deste mês.
-  const late = current ? history.filter((e) => e.kind !== "income" && !e.onCard && isOverdue(e, today)) : [];
-  const outlook = monthOutlook({ month, today, entries: [...late, ...entries], history, limit: prefs.monthlyLimit, saved });
+  const late = current ? before.filter((e) => e.kind !== "income" && !e.onCard && isOverdue(e, today)) : [];
+  const outlook = monthOutlook({ month, today, entries: [...late, ...entries], history, since, limit: prefs.monthlyLimit, saved });
 
   const cards = wallets.filter((w) => w.card);
   const invoices = await Promise.all(cards.map(async (card) => {

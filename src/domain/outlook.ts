@@ -1,4 +1,4 @@
-import { dayOf, daysInMonth, firstDay, monthOf, type IsoDate, type MonthKey } from "./dates";
+import { dayOf, daysInMonth, firstDay, monthOf, shiftMonth, type IsoDate, type MonthKey } from "./dates";
 import { groupBy } from "./group";
 import { isVariable, tally, type Tally } from "./ledger";
 import { sum, type Cents } from "./money";
@@ -33,6 +33,17 @@ export interface Outlook {
   elapsed: number;
 }
 
+/**
+ * Só os meses anotados por inteiro. Em quem começou no dia 29, o primeiro mês tem
+ * três dias de gastos: contado como um mês, deixaria toda média abaixo do que é.
+ * Começar até o dia 3 ainda vale, porque quase ninguém compra algo todo dia.
+ */
+export function wholeMonths(history: LedgerEntry[], since: IsoDate | null): LedgerEntry[] {
+  if (since === null) return history;
+  const first = dayOf(since) <= 3 ? monthOf(since) : shiftMonth(monthOf(since), 1);
+  return history.filter((e) => monthOf(e.date) >= first);
+}
+
 /** Média diária de gastos do dia a dia nos meses anteriores; null se não houver histórico. */
 function historicalPace(history: LedgerEntry[]): number | null {
   const months = new Map<MonthKey, Cents>();
@@ -57,11 +68,13 @@ export function monthOutlook(input: {
   entries: LedgerEntry[];
   /** Linhas dos meses anteriores, usadas só para estimar o ritmo. */
   history: LedgerEntry[];
+  /** Quando a pessoa começou a anotar. Neste mês, os dias antes disso não contam como dias sem gasto. */
+  since?: IsoDate | null;
   limit: Cents | null;
   /** O que foi para metas e investimentos no mês. */
   saved: Cents;
 }): Outlook {
-  const { month, today, entries, history, limit, saved } = input;
+  const { month, today, entries, history, since, limit, saved } = input;
   const income = tally(entries, "income");
   const expense = tally(entries, "expense");
   // O investimento já confirmado está em `saved`, com as outras aplicações do mês.
@@ -78,7 +91,8 @@ export function monthOutlook(input: {
   // conforme os dias passam, vale o que está acontecendo agora.
   let variable = 0;
   for (const entry of entries) if (isVariable(entry) && entry.status === "done") variable += entry.amount;
-  const currentPace = passed > 0 ? variable / passed : null;
+  const noted = since && monthOf(since) === month ? Math.max(1, passed - dayOf(since) + 1) : passed;
+  const currentPace = passed > 0 ? variable / noted : null;
   const pastPace = historicalPace(history);
   const weight = passed / length;
   const pace =

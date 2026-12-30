@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { monthOf } from "@/domain/dates";
+import { isOverdue } from "@/domain/ledger";
 import { usualSpending } from "@/domain/outlook";
 import type { Ctx } from "@/server/context";
 import { loadHistory, loadLedger, loadMonth, priceChanges, registerDue } from "@/server/services/ledger";
@@ -30,10 +32,11 @@ describe("gastos e receitas fixas", () => {
   it("o que uma categoria costuma custar sai só dos meses que já acabaram", async () => {
     const p = await newPerson("2026-12-30");
     const usual = async (ctx: Ctx, month: string) => {
-      const found = usualSpending(await loadHistory(ctx, month), await expenseFrequencies(ctx, month));
+      const found = usualSpending((await loadHistory(ctx, month)).whole, await expenseFrequencies(ctx, month));
       return ["mercado", "educacao"].map((slug) => found.get(p.category(slug)) ?? null);
     };
-    for (const [date, amount] of [["2026-10-12", 78_000], ["2026-11-12", 82_000], ["2026-12-12", 30_000]] as const) {
+    // Começou no meio de setembro, e por isso setembro também fica de fora.
+    for (const [date, amount] of [["2026-09-20", 5_000], ["2026-10-12", 78_000], ["2026-11-12", 82_000], ["2026-12-12", 30_000]] as const) {
       await createTransaction(p.ctx, p.entry(p.checking, { date, amount, categoryId: p.category("mercado") }));
     }
     await createRecurring(p.ctx, rule(p.checking, { description: "Curso", amount: 25_000, categoryId: p.category("educacao"), nextDate: "2027-02-08", endDate: "2027-07-08", autopay: true }));
@@ -46,6 +49,26 @@ describe("gastos e receitas fixas", () => {
     await registerDue(march);
     expect((await usual(march, "2027-03"))[1]).toBe(25_000);
     expect((await usual(march, "2027-08"))[1]).toBeNull();
+  });
+
+  it("o mês em que a pessoa começou fica fora das médias, mas o que venceu nele não some", async () => {
+    const p = await newPerson("2026-12-29");
+    const history = async (today: string) => {
+      const { entries, whole, since } = await loadHistory(p.at(today), today.slice(0, 7));
+      return { since, late: entries.filter((e) => isOverdue(e, today)).map((e) => e.description), months: [...new Set(whole.map((e) => monthOf(e.date)))].sort() };
+    };
+    expect(await history("2026-12-29")).toEqual({ since: null, late: [], months: [] });
+
+    // Só com fixos e parcelas, vale o primeiro deles.
+    await createRecurring(p.ctx, rule(p.checking, { description: "Internet", amount: 10_000, nextDate: "2026-10-15", autopay: true }));
+    await createTransaction(p.ctx, p.entry(p.checking, { description: "Geladeira", date: "2026-11-10", amount: 60_000, installments: 3 }));
+    expect(await history("2026-12-29")).toEqual({ since: "2026-10-15", late: [], months: ["2026-11"] });
+
+    // A primeira compra mostra que as datas antigas eram só do cadastro.
+    await createRecurring(p.ctx, rule(p.checking, { description: "Água", amount: 6_000, nextDate: "2026-12-31" }));
+    await createTransaction(p.ctx, p.entry(p.checking));
+    expect(await history("2027-01-20")).toMatchObject({ since: "2026-12-29", late: ["Água", "Geladeira"], months: [] });
+    expect(await history("2027-03-20")).toMatchObject({ since: "2026-12-29", months: ["2027-01", "2027-02"] });
   });
 
   it("débito automático vira transação paga uma única vez, mesmo rodando várias", async () => {

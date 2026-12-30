@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildInstallments, invoiceMonthFor, invoicePeriod, invoiceStatus } from "@/domain/cards";
-import { addMonths } from "@/domain/dates";
+import { addMonths, monthOf } from "@/domain/dates";
 import { goalAdvice, planGoal } from "@/domain/goals";
 import { buildLedger, isVariable, tally, tallyBy, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "@/domain/ledger";
-import { allocateMonth, cumulativeSpending, monthOutlook, monthParts, usualSpending } from "@/domain/outlook";
+import { allocateMonth, cumulativeSpending, monthOutlook, monthParts, usualSpending, wholeMonths } from "@/domain/outlook";
 import type { Frequency } from "@/domain/recurrence";
 import { METHODS } from "@/domain/types";
 
@@ -188,6 +188,32 @@ describe("previsão do mês", () => {
     expect(series[8]).toBe(0);
     expect(series[9]).toBe(80000);
     expect(series[24]).toBe(105000);
+  });
+});
+
+describe("os primeiros meses de uso", () => {
+  it("só o mês anotado por inteiro serve de base para as médias", () => {
+    const history = buildLedger({
+      from: "2026-09-01", to: "2026-11-30", today: "2026-12-25", recurring: [], settled: new Set(), cards: new Map(),
+      transactions: ["2026-09-30", "2026-10-15", "2026-11-01"].map((date) => tx({ id: date, date })),
+    });
+    const whole = (since: string | null) => wholeMonths(history, since).map((e) => monthOf(e.date)).sort();
+    expect(whole("2026-09-03")).toEqual(["2026-09", "2026-10", "2026-11"]);
+    expect(whole("2026-09-04")).toEqual(["2026-10", "2026-11"]);
+    expect(whole("2026-10-29")).toEqual(["2026-11"]);
+    expect(whole("2026-12-02")).toEqual([]);
+    for (const since of ["2025-03-20", null]) expect(whole(since), String(since)).toHaveLength(3);
+  });
+
+  it("no mês em que a pessoa começou, o ritmo conta do primeiro dia anotado", () => {
+    const from = (since?: string | null) => monthOutlook({
+      month: "2026-12", today: "2026-12-25", entries: ledger([tx({ id: "a", amount: 10_000, date: "2026-12-21" })]), history: [], since, limit: 100_000, saved: 0,
+    });
+    // Do dia 21 ao 25 são cinco dias, e faltam seis para o mês acabar.
+    expect(from("2026-12-21")).toMatchObject({ pace: 2_000, projected: 22_000, elapsed: 25 / 31 });
+    for (const since of ["2026-12-01", "2026-11-28", null, undefined]) expect(from(since).pace, String(since)).toBe(400);
+    // A primeira compra pode ter sido anotada com a data de amanhã.
+    expect(from("2026-12-26").pace).toBe(10_000);
   });
 });
 

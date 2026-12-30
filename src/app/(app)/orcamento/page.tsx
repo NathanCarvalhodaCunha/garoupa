@@ -21,7 +21,7 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
   const ctx = await getCtx();
   const { today } = ctx;
   const month = monthParam((await searchParams).mes, today);
-  const [prefs, categories, entries, history, fixed, saved] = await Promise.all([
+  const [prefs, categories, entries, { whole: history }, fixed, saved] = await Promise.all([
     getPrefs(), getCategories(), loadMonth(ctx, month), loadHistory(ctx, month), expenseFrequencies(ctx, month), savedInMonth(ctx, month),
   ]);
   const outlook = monthOutlook({ month, today, entries, history, limit: prefs.monthlyLimit, saved });

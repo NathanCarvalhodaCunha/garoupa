@@ -1,9 +1,10 @@
-import { and, between, eq, isNotNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, between, eq, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { invoiceMonthFor, type CardCycle } from "../../domain/cards";
 import { firstDay, lastDay, monthOf, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
 import { buildLedger, occurrenceKey, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "../../domain/ledger";
 import { findPriceChanges, type PriceChange } from "../../domain/insights";
 import type { Cents } from "../../domain/money";
+import { wholeMonths } from "../../domain/outlook";
 import { occurrencesBetween } from "../../domain/recurrence";
 import type { LedgerEntry } from "../../domain/types";
 import type { Ctx } from "../context";
@@ -98,14 +99,36 @@ export const loadMonth = (ctx: Ctx, month: MonthKey): Promise<LedgerEntry[]> =>
   loadLedger(ctx, firstDay(month), lastDay(month));
 
 /**
- * Os três últimos meses que já acabaram antes de `month`: a base das médias.
- * Visto de um mês futuro, o atual ainda está pela metade e os próximos só têm os fixos.
+ * Desde quando a pessoa anota o que gasta. Vale o primeiro gasto do dia a dia, porque um
+ * fixo ou uma parcela pode entrar com data antiga; sem nenhum, vale o primeiro lançamento.
  */
-export const loadHistory = (ctx: Ctx, month: MonthKey): Promise<LedgerEntry[]> => {
+async function trackingSince({ db, userId }: Ctx): Promise<IsoDate | null> {
+  const { date, kind, recurringId, installmentGroup } = transaction;
+  const everyday = and(eq(kind, "expense"), isNull(recurringId), isNull(installmentGroup));
+  const [row] = await db
+    .select({ since: sql<IsoDate | null>`coalesce(min(${date}) filter (where ${everyday}), min(${date}))` })
+    .from(transaction)
+    .where(and(eq(transaction.userId, userId), ne(kind, "transfer")));
+  return row.since;
+}
+
+export interface History {
+  /** Os três últimos meses que já acabaram, com o que ficou sem pagar neles. */
+  entries: LedgerEntry[];
+  /** Desses, só os anotados por inteiro: é deles que sai toda média. */
+  whole: LedgerEntry[];
+  since: IsoDate | null;
+}
+
+/** O que veio antes de `month`. Visto de um mês futuro, o atual ainda está pela metade e os próximos só têm os fixos. */
+export async function loadHistory(ctx: Ctx, month: MonthKey): Promise<History> {
   const current = monthOf(ctx.today);
   const end = month < current ? month : current;
-  return loadLedger(ctx, firstDay(shiftMonth(end, -3)), lastDay(shiftMonth(end, -1)));
-};
+  const [entries, since] = await Promise.all([
+    loadLedger(ctx, firstDay(shiftMonth(end, -3)), lastDay(shiftMonth(end, -1))), trackingSince(ctx),
+  ]);
+  return { entries, whole: wholeMonths(entries, since), since };
+}
 
 /** Quanto foi guardado no mês: metas e investimentos, já descontadas as retiradas. */
 export async function savedInMonth({ db, userId }: Ctx, month: MonthKey): Promise<Cents> {

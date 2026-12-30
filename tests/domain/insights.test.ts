@@ -43,6 +43,30 @@ describe("avisos do painel", () => {
     expect(categoryShifts({ entries: [entry({ date: "2026-12-05", amount: 20_000 })], history, today })).toEqual([{ categoryId: "mercado", current: 20_000, usual: 20_000, change: 0 }]);
   });
 
+  it("fixo e parcela que começaram no mês passado não viram gasto acima do normal", () => {
+    const market = (month: string) => entry({ date: `${month}-10` });
+    const full = (month: string) => [
+      market(month), entry({ date: `${month}-05`, amount: 25_000, categoryId: "educacao", recurringId: "curso" }),
+      entry({ date: `${month}-09`, amount: 30_000, categoryId: "compras", installment: { groupId: "geladeira", number: 1, count: 10 } }),
+    ];
+    expect(categoryShifts({ entries: full("2026-12"), history: [market("2026-09"), market("2026-10"), ...full("2026-11")], today })).toEqual([
+      { categoryId: "mercado", current: 10_000, usual: 10_000, change: 0 },
+    ]);
+  });
+
+  it("o aviso de fora do normal diz com o que comparou", () => {
+    const history = ["2026-10", "2026-11"].map((month) => entry({ date: `${month}-10`, amount: 20_000, categoryId: "lazer" }));
+    const shift = (amount: number) => {
+      const found = insights([entry({ amount, categoryId: "lazer" })], { history }).find((i) => i.id === "shift");
+      return found && [found.tone, found.title, found.detail].map((text) => text.replaceAll("\u00a0", " "));
+    };
+    expect(shift(30_000)).toEqual([
+      "watch", "Lazer: R$ 100,00 acima do seu normal", "Até hoje foram R$ 300,00, sem contar fixos e parcelas. Nesta altura do mês, costumam ser R$ 200,00.",
+    ]);
+    expect(shift(10_000)?.slice(0, 2)).toEqual(["good", "Lazer: R$ 100,00 abaixo do seu normal"]);
+    expect(shift(22_000)).toBeUndefined();
+  });
+
   it("sem meses anteriores não inventa comparação", () => {
     expect(categoryShifts({ entries: [entry()], history: [], today })).toEqual([]);
   });

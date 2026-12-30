@@ -103,7 +103,7 @@ describe("dados de exemplo", () => {
     const p = await newPerson(today);
     await loadSample(p.ctx);
     const month = today.slice(0, 7);
-    const [entries, history, saved, wallets] = await Promise.all([
+    const [entries, { entries: before, whole: history, since }, saved, wallets] = await Promise.all([
       loadMonth(p.ctx, month), loadHistory(p.ctx, month), savedInMonth(p.ctx, month), listWallets(p.ctx),
     ]);
     const expense = tally(entries, "expense");
@@ -112,7 +112,9 @@ describe("dados de exemplo", () => {
       const parts = [...tallyBy(entries, "expense", (e) => e[key]).values()];
       expect(parts.reduce((s, x) => s + x.total, 0)).toBe(expense.total);
     }
-    const outlook = monthOutlook({ month, today, entries, history, limit: null, saved });
+    // O exemplo começa quatro meses antes, para as médias já saírem de três meses inteiros.
+    expect(history).toEqual(before);
+    const outlook = monthOutlook({ month, today, entries, history, since, limit: null, saved });
     expect(outlook.spent + outlook.upcoming).toBe(expense.total);
     expect(outlook.base).toBe(outlook.spent + outlook.upcoming + outlook.saved + outlook.free);
 

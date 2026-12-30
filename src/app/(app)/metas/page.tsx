@@ -27,7 +27,7 @@ const IDEAS = [
 async function Content() {
   const ctx = await getCtx();
   const { today } = ctx;
-  const [goals, { positions }, wallets, history] = await Promise.all([listGoals(ctx), listInvestments(ctx), getWallets(), loadHistory(ctx, monthOf(today))]);
+  const [goals, { positions }, wallets, { whole: history }] = await Promise.all([listGoals(ctx), listInvestments(ctx), getWallets(), loadHistory(ctx, monthOf(today))]);
   const investments = positions.map(({ id, name }) => ({ id, name }));
   const cash = sum(wallets.filter((w) => !w.card).map((w) => w.balance));
   const apart = sum(goals.filter((g) => !g.investmentId).map((g) => g.plan.saved));
