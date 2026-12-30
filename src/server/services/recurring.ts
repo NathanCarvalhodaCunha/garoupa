@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
-import { addDays, type IsoDate } from "../../domain/dates";
+import { addDays, addMonths, type IsoDate } from "../../domain/dates";
+import type { FixedDeposits } from "../../domain/goals";
 import type { Cents } from "../../domain/money";
 import { monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, type Frequency } from "../../domain/recurrence";
 import type { FixedKind, Method } from "../../domain/types";
@@ -87,6 +88,28 @@ export async function listRecurring(ctx: Ctx): Promise<RecurringView[]> {
       yearAhead: yearAhead(rule, ctx.today),
     }))
     .sort((a, b) => Number(a.paused) - Number(b.paused) || (a.nextDate ?? "9999").localeCompare(b.nextDate ?? "9999"));
+}
+
+/** O que cada investimento ainda vai receber dos fixos que não estão pausados, em até 50 anos. */
+export async function comingDeposits(ctx: Ctx): Promise<Map<string, FixedDeposits>> {
+  const { db, userId, today } = ctx;
+  // O que venceu há pouco e espera a confirmação também conta: a previsão não pode piorar no próprio dia de aplicar.
+  const [from, to] = [addMonths(today, -1), addMonths(today, 600)];
+  const [rules, settled] = await Promise.all([
+    db.select().from(recurring).where(and(eq(recurring.userId, userId), eq(recurring.kind, "investment"), eq(recurring.paused, false))),
+    settledOccurrences(ctx, from, to),
+  ]);
+  const found = new Map<string, FixedDeposits>();
+  for (const { id, amount, investmentId, ...rule } of rules) {
+    const coming = occurrencesBetween(rule, from, to).filter((date) => !settled.has(occurrenceKey(id, date))).map((date) => ({ amount, date }));
+    if (coming.length === 0) continue;
+    const others = found.get(investmentId!);
+    found.set(investmentId!, {
+      perMonth: (others?.perMonth ?? 0) + monthlyAmount(amount, rule.frequency),
+      coming: [...(others?.coming ?? []), ...coming].sort((a, b) => a.date.localeCompare(b.date)),
+    });
+  }
+  return found;
 }
 
 /** Confere o que chegou e devolve o que cada tipo de fixo guarda do seu jeito. */

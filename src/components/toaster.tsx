@@ -13,6 +13,8 @@ export function Toaster() {
       toastOptions={{
         style: {
           background: "var(--ink)", color: "var(--page)", border: "none", borderRadius: "8px", fontFamily: "inherit", fontSize: "0.95rem",
+          // Uma janela aberta desliga o clique no resto da página. O aviso fica por cima dela e continua respondendo.
+          pointerEvents: "auto",
         },
         actionButtonStyle: { background: "transparent", color: "inherit", fontWeight: 700, textDecoration: "underline", textUnderlineOffset: "3px", fontSize: "0.95rem" },
       }}

@@ -9,7 +9,7 @@ import { BookOpenIcon, PlusIcon } from "../icons";
 import { NAV } from "../shell/routes";
 import { openTutorial, stepIsOpen } from "../tutorial/store";
 import { cx } from "../ui/basics";
-import { Button, Field, Input, MoneyInput } from "../ui/controls";
+import { Button, ErrorText, Field, Input, MoneyInput } from "../ui/controls";
 import { Dialog, DialogActions } from "../ui/overlays";
 import type { Book } from "./book";
 import { EntryForm } from "./entry-form";
@@ -127,7 +127,7 @@ function Command({ book }: { book: Book }) {
         ))}
         {options.length === 0 && <li className="px-3 py-4 text-ink-2">Nada com esse nome. Para lançar, escreva também o valor.</li>}
       </ul>
-      {quick.error && <p role="alert" className="mt-2 text-sm font-semibold text-danger">{quick.error}</p>}
+      {quick.error && <p role="alert" className="mt-2 text-sm font-semibold text-danger"><ErrorText>{quick.error}</ErrorText></p>}
     </div>
   );
 }

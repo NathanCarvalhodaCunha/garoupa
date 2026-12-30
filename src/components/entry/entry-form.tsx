@@ -13,7 +13,7 @@ import { deleteTransaction, saveRecurring, saveTransaction, saveTransfer } from 
 import { Amount } from "../ui/basics";
 import { Button, Field, FormError, Input, MoneyInput, Segmented, Select, Switch } from "../ui/controls";
 import { DialogActions } from "../ui/overlays";
-import { useSave } from "../use-save";
+import { useRun, useSave } from "../use-save";
 import { lastWallet, rememberWallet, type Book } from "./book";
 import { CategoryField, MethodField, WalletField } from "./fields";
 import type { Draft } from "./store";
@@ -46,6 +46,7 @@ export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Bo
   const [notes, setNotes] = useState(entry?.notes ?? "");
   const [showNotes, setShowNotes] = useState(Boolean(entry?.notes));
   const form = useSave(["amount", "description", "date", "walletId", "toWalletId", "fromWalletId", "categoryId", "installments"]);
+  const { run } = useRun();
 
   // Receita no cartão é estorno: dá para escolher, mas nunca vem marcada.
   const [picked, setPicked] = useState(Boolean(entry));
@@ -71,7 +72,7 @@ export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Bo
 
   const finish = (message: string, ids?: string[]) => {
     if (wallet) rememberWallet(wallet.id);
-    toast(message, ids ? { action: { label: "Desfazer", onClick: () => void deleteTransaction({ id: ids[0], scope: "all" }) } } : undefined);
+    toast(message, ids ? { action: { label: "Desfazer", onClick: () => run(() => deleteTransaction({ id: ids[0], scope: "all" })) } } : undefined);
     onDone();
   };
 

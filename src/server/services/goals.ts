@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import { planGoal, type GoalPlan } from "../../domain/goals";
+import { planGoal, type FixedDeposits, type GoalPlan } from "../../domain/goals";
 import type { IsoDate } from "../../domain/dates";
 import { formatMoney, sum, type Cents } from "../../domain/money";
 import type { Note } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { goal, goalEntry, investment } from "../db/schema";
 import { listInvestments } from "./investments";
+import { comingDeposits } from "./recurring";
 
 export interface GoalView {
   id: string;
@@ -24,10 +25,12 @@ export async function listGoals(ctx: Ctx): Promise<GoalView[]> {
     db.select().from(goal).where(and(eq(goal.userId, userId), isNull(goal.archivedAt))).orderBy(asc(goal.createdAt)),
     db.select().from(goalEntry).where(eq(goalEntry.userId, userId)).orderBy(desc(goalEntry.date), desc(goalEntry.createdAt)),
   ]);
-  const linked = goals.some((g) => g.investmentId) ? (await listInvestments(ctx)).positions : [];
+  const [linked, fixed] = goals.some((g) => g.investmentId)
+    ? await Promise.all([listInvestments(ctx).then((list) => list.positions), comingDeposits(ctx)])
+    : [[], new Map<string, FixedDeposits>()];
 
   return goals.map((g) => {
-    const source = g.investmentId ? linked.find((p) => p.id === g.investmentId) : undefined;
+    const source = linked.find((p) => p.id === g.investmentId);
     const own = entries.filter((e) => e.goalId === g.id).map(({ id, amount, date }) => ({ id, amount, date }));
     let history: Array<{ amount: Cents; date: IsoDate }> = own;
     if (source) {
@@ -45,7 +48,7 @@ export async function listGoals(ctx: Ctx): Promise<GoalView[]> {
       deadline: g.deadline,
       investmentId: g.investmentId,
       investmentName: source?.name ?? null,
-      plan: planGoal({ target: g.target, deadline: g.deadline, entries: history, today }),
+      plan: planGoal({ target: g.target, deadline: g.deadline, entries: history, fixed: source && fixed.get(source.id), today }),
       entries: own,
     };
   });

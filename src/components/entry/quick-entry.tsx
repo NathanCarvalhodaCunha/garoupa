@@ -10,8 +10,8 @@ import { FREQUENCY_LABEL } from "@/domain/recurrence";
 import { METHOD_LABEL } from "@/domain/types";
 import { deleteTransaction, saveRecurring, saveTransaction } from "@/server/actions/finance";
 import { Amount, cx } from "../ui/basics";
-import { Button } from "../ui/controls";
-import { useSave } from "../use-save";
+import { Button, ErrorText } from "../ui/controls";
+import { useRun, useSave } from "../use-save";
 import { typed } from "../tutorial/store";
 import { lastWallet, rememberWallet, type Book } from "./book";
 import { openWindow } from "./store";
@@ -44,6 +44,7 @@ export function PhraseSummary({ phrase, today }: { phrase: Phrase; today: string
 export function usePhrase(book: Book) {
   const learned = useMemo(() => new Map(book.learned), [book.learned]);
   const form = useSave();
+  const { run } = useRun();
   return {
     ...form,
     read: (text: string) => readPhrase(text, book, learned),
@@ -63,7 +64,7 @@ export function usePhrase(book: Book) {
         (ids) => {
           rememberWallet(walletId);
           done();
-          toast(<span>{description}, <Amount value={amount} />: salvo</span>, { action: { label: "Desfazer", onClick: () => void deleteTransaction({ id: ids[0], scope: "all" }) } });
+          toast(<span>{description}, <Amount value={amount} />: salvo</span>, { action: { label: "Desfazer", onClick: () => run(() => deleteTransaction({ id: ids[0], scope: "all" })) } });
         },
       );
     },
@@ -99,7 +100,7 @@ export function QuickEntry({ book }: { book: Book }) {
         {phrase && (phrase.amount !== null ? (
           <p><PhraseSummary phrase={phrase} today={book.today} /> <button type="button" className="link" onClick={() => { quick.review(phrase); setText(""); }}>Ajustar</button></p>
         ) : <p>Falta o valor.</p>)}
-        {phrase && quick.error && <p role="alert" className="mt-1 font-semibold text-danger">{quick.error}</p>}
+        {phrase && quick.error && <p role="alert" className="mt-1 font-semibold text-danger"><ErrorText>{quick.error}</ErrorText></p>}
       </div>
     </form>
   );

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { formatAmount, parseMoney, type Cents } from "@/domain/money";
 import { NOTE_LABEL, NOTES, type Note } from "@/domain/types";
+import { OUTDATED, reload } from "../attempt";
 import { CheckIcon } from "../icons";
 import { cx, tone } from "./basics";
 
@@ -158,5 +159,10 @@ export function NotePicker({ value, onChange, label = "Cor", notes = NOTES }: { 
   );
 }
 
+/** O erro e, quando só recarregar resolve, o botão que recarrega. */
+export const ErrorText = ({ children }: { children: ReactNode }) => (
+  <>{children}{children === OUTDATED && <> <button type="button" className="link tap text-current" onClick={reload}>Recarregar a página</button></>}</>
+);
+
 export const FormError = ({ children }: { children?: ReactNode }) =>
-  children ? <p role="alert" className="rounded-control bg-[color-mix(in_oklab,var(--c-onca)_16%,var(--surface))] px-3 py-2 text-sm font-semibold text-danger">{children}</p> : null;
+  children ? <p role="alert" className="rounded-control bg-[color-mix(in_oklab,var(--c-onca)_16%,var(--surface))] px-3 py-2 text-sm font-semibold text-danger"><ErrorText>{children}</ErrorText></p> : null;

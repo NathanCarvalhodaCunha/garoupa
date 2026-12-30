@@ -3,8 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import type { Result } from "@/server/actions/run";
-
-const OFFLINE = { ok: false as const, error: "Sem conexão com o servidor. Confira sua internet e tente de novo." };
+import { attempt, OUTDATED, reload } from "./attempt";
 
 /** Envia um formulário para uma ação e distribui o erro: no campo certo ou no pé da janela. */
 export function useSave(fields: readonly string[] = []) {
@@ -20,9 +19,9 @@ export function useSave(fields: readonly string[] = []) {
     save<T>(task: () => Promise<Result<T>>, done: (data: T) => void) {
       setProblem(null);
       start(async () => {
-        const result = await task().catch(() => OFFLINE);
+        const result = await attempt(task);
         if (result.ok) done(result.data);
-        else setProblem({ error: result.error, field: "field" in result ? result.field?.replace(/^(input|entry)\./, "") : undefined });
+        else setProblem({ error: result.error, field: result.field?.replace(/^(input|entry)\./, "") });
       });
     },
   };
@@ -35,9 +34,9 @@ export function useRun() {
     pending,
     run<T>(task: () => Promise<Result<T>>, done?: (data: T) => void) {
       start(async () => {
-        const result = await task().catch(() => OFFLINE);
+        const result = await attempt(task);
         if (result.ok) done?.(result.data);
-        else toast.error(result.error);
+        else toast.error(result.error, result.error === OUTDATED ? { duration: 12_000, action: { label: "Recarregar", onClick: reload } } : undefined);
       });
     },
   };

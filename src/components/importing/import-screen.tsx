@@ -13,12 +13,13 @@ import { capitalize, normalize, plural } from "@/domain/text";
 import { importRows, previewImport, undoImport } from "@/server/actions/finance";
 import type { PreviewRow } from "@/server/services/imports";
 import type { WalletView } from "@/server/services/wallets";
+import { attempt } from "../attempt";
 import type { Book } from "../entry/book";
 import { WalletField } from "../entry/fields";
 import { UploadSimpleIcon } from "../icons";
 import { Amount, cx, Panel } from "../ui/basics";
 import { Button, Field, FormError, Select, Switch } from "../ui/controls";
-import { useSave } from "../use-save";
+import { useRun, useSave } from "../use-save";
 
 const MAX_BYTES = 5_000_000;
 const PAGE = 120;
@@ -63,13 +64,14 @@ export function ImportScreen({ book }: { book: Book }) {
   const [over, setOver] = useState(false);
   const [checking, startCheck] = useTransition();
   const form = useSave();
+  const { run } = useRun();
   const wallet = wallets.find((w) => w.id === walletId);
 
   const check = (result: ImportResult, target: WalletView, flipped: boolean) => {
     const list = flipped ? result.rows.map((row) => ({ ...row, amount: -row.amount })) : result.rows;
     setProblem(null);
     startCheck(async () => {
-      const answer = await previewImport({ walletId: target.id, rows: list }).catch(() => ({ ok: false as const, error: "Sem conexão com o servidor. Tente de novo." }));
+      const answer = await attempt(() => previewImport({ walletId: target.id, rows: list }));
       if (!answer.ok) {
         setRows(null);
         return setProblem(answer.error);
@@ -124,12 +126,8 @@ export function ImportScreen({ book }: { book: Book }) {
     }),
     ({ ids }) => {
       const last = chosen.reduce((max, r) => (r.date > max ? r.date : max), chosen[0].date);
-      const undo = async () => {
-        const back = await undoImport({ ids }).catch(() => null);
-        if (back?.ok) toast("Importação desfeita");
-        else toast.error("Não deu para desfazer. Tente de novo.");
-      };
-      toast(`${plural(ids.length, "lançamento importado", "lançamentos importados")}`, { duration: 12_000, action: { label: "Desfazer", onClick: () => void undo() } });
+      const undo = () => run(() => undoImport({ ids }), () => toast("Importação desfeita"));
+      toast(`${plural(ids.length, "lançamento importado", "lançamentos importados")}`, { duration: 12_000, action: { label: "Desfazer", onClick: undo } });
       const month = monthOf(last);
       router.push(month === monthOf(today) ? "/transacoes" : `/transacoes?mes=${month}`);
     },

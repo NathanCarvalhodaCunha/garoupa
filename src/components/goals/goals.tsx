@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { formatDate, monthName, monthOf, shortDay } from "@/domain/dates";
+import { shortDay } from "@/domain/dates";
+import { goalAdvice } from "@/domain/goals";
 import { formatMoney, formatPercent } from "@/domain/money";
 import { deleteGoal, deleteGoalEntry } from "@/server/actions/finance";
 import type { GoalView } from "@/server/services/goals";
@@ -26,20 +27,6 @@ export function NewGoal({ investments, today, draft, label = "Nova meta", look }
   );
 }
 
-/** Uma frase só: o que fazer agora para chegar lá. */
-function advice({ plan, deadline }: GoalView, today: string): string {
-  const { done, saved, target, remaining, perMonth, pace, expectedMonth, late } = plan;
-  if (done) return saved > target ? `Meta cumprida, com ${formatMoney(saved - target)} de sobra.` : "Meta cumprida.";
-  if (deadline && deadline < today) return `O prazo era ${formatDate(deadline)}. Ainda faltam ${formatMoney(remaining)}.`;
-  const soon = expectedMonth && monthName(expectedMonth, today);
-  if (deadline && perMonth !== null) {
-    const plan = `Guarde ${formatMoney(perMonth)} por mês para chegar em ${monthName(monthOf(deadline), today)}.`;
-    if (pace <= 0) return plan;
-    return late && soon ? `${plan} No ritmo de até agora, ${formatMoney(pace)} por mês, só em ${soon}.` : `${plan} Você está no ritmo.`;
-  }
-  return soon ? `Faltam ${formatMoney(remaining)}. Guardando ${formatMoney(pace)} por mês, como até agora, fecha em ${soon}.` : `Faltam ${formatMoney(remaining)}.`;
-}
-
 export function GoalCard({ goal, investments, today }: { goal: GoalView; investments: Investments; today: string }) {
   const [open, setOpen] = useState<"put" | "take" | "edit" | "moves" | "remove" | null>(null);
   const { run, pending } = useRun();
@@ -59,7 +46,7 @@ export function GoalCard({ goal, investments, today }: { goal: GoalView; investm
           parts={[{ ink: "free", share: progress }, { ink: "gone", share: 1 - progress }]}
         />
       </div>
-      <p className={cx("mt-3 mb-4 max-w-[60ch]", done && "font-semibold")}><WithAmounts text={advice(goal, today)} /></p>
+      <p className={cx("mt-3 mb-4 max-w-[60ch]", done && "font-semibold")}><WithAmounts text={goalAdvice(goal.plan, goal.deadline, today)} /></p>
       {linked && <p className="-mt-3 mb-4 text-sm text-ink-2">Acompanha o investimento {goal.investmentName}.</p>}
       <div className="mt-auto flex items-center gap-2">
         {linked ? <ButtonLink look="quiet" size="sm" href="/investimentos">Ver investimento</ButtonLink> : (

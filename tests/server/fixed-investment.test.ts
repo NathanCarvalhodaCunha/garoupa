@@ -59,6 +59,35 @@ describe("investimento fixo", () => {
     expect(await p.invested()).toBe(12_000);
   });
 
+  it("a previsão da meta segue as aplicações marcadas, pagas ou não", async () => {
+    const p = await saver();
+    await saveGoal(p.ctx, null, { name: "Reserva", target: 60_000, deadline: "2027-06-30", color: "mico", investmentId: p.investmentId });
+    const plan = async (ctx = p.ctx) => (await listGoals(ctx))[0].plan;
+    // Cinco de R$ 120, contando a de dezembro, que venceu e espera a confirmação.
+    expect(await plan()).toMatchObject({ saved: 0, fixed: 12_000, expectedMonth: "2027-04", late: false });
+    await p.confirm();
+    expect(await plan()).toMatchObject({ saved: 12_000, fixed: 12_000, expectedMonth: "2027-04" });
+    // No dia de aplicar, antes de confirmar, nada muda.
+    expect(await plan(p.at("2027-01-10"))).toMatchObject({ saved: 12_000, expectedMonth: "2027-04", late: false });
+    // Adiantada, a de janeiro já está guardada e não conta duas vezes; pulada, a de fevereiro atrasa um mês.
+    await p.confirm("2027-01-10");
+    expect(await plan()).toMatchObject({ saved: 24_000, expectedMonth: "2027-04" });
+    await skipOccurrence(p.ctx, p.recurringId, "2027-02-10");
+    expect(await plan()).toMatchObject({ expectedMonth: "2027-05", late: false });
+
+    // Um segundo fixo no mesmo lugar soma, na frequência dele; noutro lugar, não.
+    const { frequency, ...weekly } = { ...p.input, nextDate: "2026-12-21", amount: 1_000 };
+    const extra = await createRecurring(p.ctx, { ...weekly, frequency: "weekly" });
+    expect(await plan()).toMatchObject({ fixed: 12_000 + 4_333, expectedMonth: "2027-04" });
+    const other = await saveInvestment(p.ctx, null, { ...CDB, name: "Tesouro" });
+    await updateRecurring(p.ctx, extra, { ...weekly, frequency, amount: 90_000, investmentId: other });
+    expect(await plan()).toMatchObject({ fixed: 12_000, expectedMonth: "2027-05" });
+
+    // Parado, ele não promete nada: volta a valer a média do que já foi guardado.
+    await setRecurringPaused(p.ctx, p.recurringId, true);
+    expect(await plan()).toMatchObject({ fixed: null, pace: 24_000, expectedMonth: "2027-02" });
+  });
+
   it("aceita outro valor e outro dia, mas não um dia que ainda não chegou", async () => {
     const p = await saver();
     await p.confirm("2026-12-10", { amount: 9_000, paidOn: "2026-12-18" });
