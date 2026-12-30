@@ -1,4 +1,4 @@
-import { dayOf, daysInMonth, firstDay, monthOf, shiftMonth, type IsoDate, type MonthKey } from "./dates";
+import { dayOf, daysInMonth, firstDay, monthOf, type IsoDate, type MonthKey } from "./dates";
 import { groupBy } from "./group";
 import { isVariable, tally, type Tally } from "./ledger";
 import { sum, type Cents } from "./money";
@@ -34,15 +34,12 @@ export interface Outlook {
 }
 
 /**
- * Só os meses anotados por inteiro. Em quem começou no dia 29, o primeiro mês tem
- * três dias de gastos: contado como um mês, deixaria toda média abaixo do que é.
+ * O mês foi anotado por inteiro? Em quem começou no dia 29, o primeiro tem três
+ * dias de gastos: contado como um mês, deixaria toda média abaixo do que é.
  * Começar até o dia 3 ainda vale, porque quase ninguém compra algo todo dia.
  */
-export function wholeMonths(history: LedgerEntry[], since: IsoDate | null): LedgerEntry[] {
-  if (since === null) return history;
-  const first = dayOf(since) <= 3 ? monthOf(since) : shiftMonth(monthOf(since), 1);
-  return history.filter((e) => monthOf(e.date) >= first);
-}
+export const isWholeMonth = (month: MonthKey, since: IsoDate | null): boolean =>
+  since === null || month > monthOf(since) || (month === monthOf(since) && dayOf(since) <= 3);
 
 /** Média diária de gastos do dia a dia nos meses anteriores; null se não houver histórico. */
 function historicalPace(history: LedgerEntry[]): number | null {

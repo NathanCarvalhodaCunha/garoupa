@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildInstallments, invoiceMonthFor, invoicePeriod, invoiceStatus } from "@/domain/cards";
-import { addMonths, monthOf } from "@/domain/dates";
+import { addMonths } from "@/domain/dates";
 import { goalAdvice, planGoal } from "@/domain/goals";
 import { buildLedger, isVariable, tally, tallyBy, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "@/domain/ledger";
-import { allocateMonth, cumulativeSpending, monthOutlook, monthParts, usualSpending, wholeMonths } from "@/domain/outlook";
+import { allocateMonth, cumulativeSpending, isWholeMonth, monthOutlook, monthParts, usualSpending } from "@/domain/outlook";
 import type { Frequency } from "@/domain/recurrence";
 import { METHODS } from "@/domain/types";
 
@@ -193,11 +193,7 @@ describe("previsão do mês", () => {
 
 describe("os primeiros meses de uso", () => {
   it("só o mês anotado por inteiro serve de base para as médias", () => {
-    const history = buildLedger({
-      from: "2026-09-01", to: "2026-11-30", today: "2026-12-25", recurring: [], settled: new Set(), cards: new Map(),
-      transactions: ["2026-09-30", "2026-10-15", "2026-11-01"].map((date) => tx({ id: date, date })),
-    });
-    const whole = (since: string | null) => wholeMonths(history, since).map((e) => monthOf(e.date)).sort();
+    const whole = (since: string | null) => ["2026-09", "2026-10", "2026-11"].filter((month) => isWholeMonth(month, since));
     expect(whole("2026-09-03")).toEqual(["2026-09", "2026-10", "2026-11"]);
     expect(whole("2026-09-04")).toEqual(["2026-10", "2026-11"]);
     expect(whole("2026-10-29")).toEqual(["2026-11"]);

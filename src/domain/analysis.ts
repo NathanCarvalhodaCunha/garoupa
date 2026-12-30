@@ -1,5 +1,6 @@
 import { addDays, monthOf, weekdayOf, type IsoDate, type MonthKey } from "./dates";
 import type { Cents } from "./money";
+import { isWholeMonth } from "./outlook";
 import type { LedgerEntry } from "./types";
 
 export interface MonthFlow {
@@ -27,9 +28,9 @@ export function monthlyFlow(entries: Iterable<LedgerEntry>, months: readonly Mon
   return [...flows.values()];
 }
 
-/** Meses com algum movimento e já fechados: só eles entram nas médias. */
-export const closedMonths = (flows: readonly MonthFlow[], today: IsoDate): MonthFlow[] =>
-  flows.filter((f) => f.month < monthOf(today) && f.income + f.expense > 0);
+/** Meses já fechados, com algum movimento e anotados por inteiro: só eles entram nas médias. */
+export const closedMonths = (flows: readonly MonthFlow[], today: IsoDate, since: IsoDate | null): MonthFlow[] =>
+  flows.filter((f) => f.month < monthOf(today) && isWholeMonth(f.month, since) && f.income + f.expense > 0);
 
 /**
  * Média do gasto do dia a dia em cada dia da semana (0 = domingo), contando

@@ -9,14 +9,15 @@ import { EntryList } from "@/components/entry/entry-list";
 import { XIcon } from "@/components/icons";
 import { Amount, CategoryBadge, Empty, Money, PageHeader, PageSkeleton, Panel } from "@/components/ui/basics";
 import { closedMonths, monthlyFlow, weekdaySpending } from "@/domain/analysis";
-import { firstDay, lastDay, minDate, monthName, monthOf, monthRange, monthShort, shiftMonth } from "@/domain/dates";
+import { firstDay, lastDay, maxDate, minDate, monthName, monthOf, monthRange, monthShort, shiftMonth } from "@/domain/dates";
 import { tallyBy } from "@/domain/ledger";
 import { formatPercent, sum } from "@/domain/money";
+import { isWholeMonth } from "@/domain/outlook";
 import { capitalize, plural } from "@/domain/text";
 import { METHOD_LABEL, METHODS, NOTES, type LedgerEntry } from "@/domain/types";
 import { getNames, one } from "@/server/page";
 import { netWorthHistory } from "@/server/services/analysis";
-import { loadLedger } from "@/server/services/ledger";
+import { loadLedger, trackingSince } from "@/server/services/ledger";
 import { getCtx } from "@/server/session";
 
 export const metadata: Metadata = { title: "Análises" };
@@ -36,8 +37,8 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
   const current = monthOf(today);
   const asked = monthRange(shiftMonth(current, 1 - count), count);
   const ahead = monthRange(shiftMonth(current, 1), 12);
-  const [names, ledger, future, worth] = await Promise.all([
-    getNames(), loadLedger(ctx, firstDay(asked[0]), lastDay(current)), loadLedger(ctx, firstDay(ahead[0]), lastDay(ahead[11])), netWorthHistory(ctx, asked),
+  const [names, ledger, future, worth, since] = await Promise.all([
+    getNames(), loadLedger(ctx, firstDay(asked[0]), lastDay(current)), loadLedger(ctx, firstDay(ahead[0]), lastDay(ahead[11])), netWorthHistory(ctx, asked), trackingSince(ctx),
   ]);
 
   if (ledger.length === 0) {
@@ -53,8 +54,10 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
   const start = Math.min(Math.max(0, asked.indexOf(monthOf(ledger.reduce((min, e) => minDate(min, e.date), today)))), count - 1);
   const months = asked.slice(start);
   const flows = monthlyFlow(ledger, months);
-  const closed = closedMonths(flows, today);
-  const base = closed.length ? closed : flows;
+  const closed = closedMonths(flows, today, since);
+  // Enquanto não há um mês inteiro, valem os números do atual, já com o que está previsto.
+  const base = closed.length ? closed : flows.slice(-1);
+  const period = closed.length ? "por mês" : `em ${monthName(current, today)}`;
   const average = (pick: (f: (typeof flows)[number]) => number) => Math.round(sum(base.map(pick)) / base.length);
   const income = average((f) => f.income);
   const expense = average((f) => f.expense);
@@ -73,8 +76,9 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
   const chosen = one(query.categoria);
   const category = chosen ? (names.categories[chosen] ?? (chosen === "sem" ? { name: "Sem categoria", icon: "tag", color: "lobo-guara" as const } : null)) : null;
   const ofCategory: LedgerEntry[] = category ? expenses.filter((e) => (e.categoryId ?? "sem") === chosen) : [];
+  const counted = ofCategory.filter((e) => base.some((f) => f.month === monthOf(e.date)));
 
-  const weekday = weekdaySpending(ledger, firstDay(months[0]), today);
+  const weekday = weekdaySpending(ledger, maxDate(firstDay(months[0]), since ?? ""), today);
   const busiest = weekday.indexOf(Math.max(...weekday));
   const order = [1, 2, 3, 4, 5, 6, 0];
   const committed = monthlyFlow(future, ahead);
@@ -89,9 +93,9 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
     <>
       <PageHeader title="Análises"><PeriodNav months={count} category={category ? chosen : undefined} /></PageHeader>
       <dl className="mb-6 flex flex-wrap gap-x-10 gap-y-3">
-        <div><dt className="text-sm text-ink-2">Entra por mês</dt><dd className="text-2xl"><Money value={income} /></dd></div>
-        <div><dt className="text-sm text-ink-2">Sai por mês</dt><dd className="text-2xl"><Money value={expense} /></dd></div>
-        <div><dt className="text-sm text-ink-2">{income >= expense ? "Sobra por mês" : "Falta por mês"}</dt><dd className="text-2xl"><Money value={Math.abs(income - expense)} />{income > expense && <span className="ml-2 text-base text-ink-2">{formatPercent((income - expense) / income)} do que entra</span>}</dd></div>
+        <div><dt className="text-sm text-ink-2">Entra {period}</dt><dd className="text-2xl"><Money value={income} /></dd></div>
+        <div><dt className="text-sm text-ink-2">Sai {period}</dt><dd className="text-2xl"><Money value={expense} /></dd></div>
+        <div><dt className="text-sm text-ink-2">{income >= expense ? "Sobra" : "Falta"} {period}</dt><dd className="text-2xl"><Money value={Math.abs(income - expense)} />{income > expense && <span className="ml-2 text-base text-ink-2">{formatPercent((income - expense) / income)} do que entra</span>}</dd></div>
       </dl>
 
       <div className="grid items-start gap-5 xl:grid-cols-2">
@@ -102,6 +106,7 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
           />
           <p className="mt-3 text-ink-2">
             {closed.length > 1 && best ? <>Sobrou dinheiro em {positive} de {plural(closed.length, "mês fechado", "meses fechados")}. O melhor foi {monthName(best.month, today)}, com <Amount value={best.income - best.expense} whole />. </> : null}
+            {closed.length > 0 && !isWholeMonth(months[0], since) && <>As médias contam a partir de {monthName(closed[0].month, today)}, o primeiro mês anotado por inteiro. </>}
             {capitalize(monthName(current, today))} ainda não acabou: inclui o que está previsto.
           </p>
         </Panel>
@@ -135,7 +140,10 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
           {category && (
             <Panel id="categoria" title={<span className="flex items-center gap-2.5"><CategoryBadge category={category} size="sm" />{category.name}</span>} aside={<Link href={`/analises?meses=${count}`} scroll={false} aria-label="Fechar categoria" className="grid size-9 place-items-center rounded-control hover:bg-well"><XIcon size={18} /></Link>}>
               <ColumnChart label={`${category.name} em cada mês`} tableHead="Mês" height={180} titles={titles} ticks={ticks} highlight={months.length - 1} fadeFrom={months.length - 1} series={[{ name: category.name, ink: category.color, values: monthlyFlow(ofCategory, months).map((f) => f.expense) }]} />
-              <p className="mt-3 text-ink-2">Em média, <Money value={closed.length ? Math.round(sum(ofCategory.filter((e) => e.date < firstDay(current)).map((e) => e.amount)) / closed.length) : sum(ofCategory.map((e) => e.amount))} className="text-ink" /> por mês, em {plural(ofCategory.length, "lançamento", "lançamentos")}.</p>
+              <p className="mt-3 text-ink-2">
+                {counted.length === 0 ? `Nenhum gasto ${closed.length ? "nos meses que entram na média" : period}.`
+                  : <>{closed.length > 0 && "Em média, "}<Money value={Math.round(sum(counted.map((e) => e.amount)) / base.length)} className="text-ink" /> {period}, com {plural(counted.length, "lançamento", "lançamentos")}.</>}
+              </p>
             </Panel>
           )}
           <Panel title="De que é feito o gasto">
@@ -143,7 +151,7 @@ async function Content({ searchParams }: Pick<PageProps<"/analises">, "searchPar
               stacked label="Gasto fixo, parcelado e do dia a dia em cada mês" tableHead="Mês" height={210} titles={titles} ticks={ticks} highlight={months.length - 1} fadeFrom={months.length - 1} totalName="Total"
               series={[{ name: "Fixos", ink: "garoupa", values: flows.map((f) => f.fixed) }, { name: "Parcelas", ink: "onca", values: flows.map((f) => f.installments) }, { name: "Dia a dia", ink: "garca", values: flows.map((f) => f.daily) }]}
             />
-            {expense > 0 && <p className="mt-3 text-ink-2">Os fixos levam {formatPercent(average((f) => f.fixed) / expense)} do gasto. O dia a dia, que dá para mexer já, fica em <Amount value={average((f) => f.daily)} whole /> por mês.</p>}
+            {expense > 0 && <p className="mt-3 text-ink-2">Os fixos levam {formatPercent(average((f) => f.fixed) / expense)} do gasto. O dia a dia, que dá para mexer já, soma <Amount value={average((f) => f.daily)} whole /> {period}.</p>}
           </Panel>
         </div>
 

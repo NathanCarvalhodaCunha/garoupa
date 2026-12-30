@@ -4,7 +4,7 @@ import { firstDay, lastDay, monthOf, shiftMonth, type IsoDate, type MonthKey } f
 import { buildLedger, occurrenceKey, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "../../domain/ledger";
 import { findPriceChanges, type PriceChange } from "../../domain/insights";
 import type { Cents } from "../../domain/money";
-import { wholeMonths } from "../../domain/outlook";
+import { isWholeMonth } from "../../domain/outlook";
 import { occurrencesBetween } from "../../domain/recurrence";
 import type { LedgerEntry } from "../../domain/types";
 import type { Ctx } from "../context";
@@ -102,7 +102,7 @@ export const loadMonth = (ctx: Ctx, month: MonthKey): Promise<LedgerEntry[]> =>
  * Desde quando a pessoa anota o que gasta. Vale o primeiro gasto do dia a dia, porque um
  * fixo ou uma parcela pode entrar com data antiga; sem nenhum, vale o primeiro lançamento.
  */
-async function trackingSince({ db, userId }: Ctx): Promise<IsoDate | null> {
+export async function trackingSince({ db, userId }: Ctx): Promise<IsoDate | null> {
   const { date, kind, recurringId, installmentGroup } = transaction;
   const everyday = and(eq(kind, "expense"), isNull(recurringId), isNull(installmentGroup));
   const [row] = await db
@@ -127,7 +127,7 @@ export async function loadHistory(ctx: Ctx, month: MonthKey): Promise<History> {
   const [entries, since] = await Promise.all([
     loadLedger(ctx, firstDay(shiftMonth(end, -3)), lastDay(shiftMonth(end, -1))), trackingSince(ctx),
   ]);
-  return { entries, whole: wholeMonths(entries, since), since };
+  return { entries, whole: entries.filter((e) => isWholeMonth(monthOf(e.date), since)), since };
 }
 
 /** Quanto foi guardado no mês: metas e investimentos, já descontadas as retiradas. */

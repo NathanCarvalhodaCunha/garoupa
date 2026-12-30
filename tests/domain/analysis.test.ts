@@ -29,8 +29,11 @@ describe("fluxo por mês", () => {
     expect(flows[1]).toMatchObject({ income: 0, expense: 0 });
     expect(flows.reduce((total, f) => total + f.expense, 0)).toBe(167_900);
   });
-  it("a média só usa meses fechados e com movimento", () => {
-    expect(closedMonths(flows, "2026-12-25").map((f) => f.month)).toEqual(["2026-10"]);
+  it("a média só usa meses fechados, com movimento e anotados por inteiro", () => {
+    const closed = (since: string | null) => closedMonths(flows, "2026-12-25", since).map((f) => f.month);
+    for (const since of [null, "2026-07-20", "2026-10-02"]) expect(closed(since), String(since)).toEqual(["2026-10"]);
+    // Começou no dia 13: o que veio antes, como o aluguel do dia 10, só foi cadastrado com data antiga.
+    expect(closed("2026-10-13")).toEqual([]);
   });
 });
 
