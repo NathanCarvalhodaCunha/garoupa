@@ -15,6 +15,13 @@
       "when": 1798252463956,
       "tag": "0001_tutorial",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798598035236,
+      "tag": "0002_investimento_fixo",
+      "breakpoints": true
     }
   ]
 }

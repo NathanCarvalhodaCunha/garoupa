@@ -7,8 +7,8 @@ import { formatMoney, sum } from "@/domain/money";
 import { capitalize } from "@/domain/text";
 import { METHOD_LABEL, type LedgerEntry, type Note } from "@/domain/types";
 import type { TransferView } from "@/server/services/transactions";
-import { ArrowsLeftRightIcon, ArrowUUpLeftIcon, CheckIcon, InfoIcon, PencilSimpleIcon, RepeatIcon, SkipForwardIcon, TrashIcon } from "../icons";
-import { CategoryBadge, cx } from "../ui/basics";
+import { ArrowsLeftRightIcon, ArrowUUpLeftIcon, ChartLineUpIcon, CheckIcon, InfoIcon, PencilSimpleIcon, RepeatIcon, SkipForwardIcon, TrashIcon } from "../icons";
+import { CategoryBadge, cx, InvestmentBadge } from "../ui/basics";
 import { Button } from "../ui/controls";
 import { Menu, type MenuItem } from "../ui/overlays";
 import { openWindow } from "./store";
@@ -27,16 +27,21 @@ export function EntryRow({ entry, names, today, showDate, inWallet }: {
   const router = useRouter();
   const actions = useEntryActions();
   const category = entry.categoryId ? names.categories[entry.categoryId] : null;
+  const invests = entry.kind === "investment";
   const pending = entry.status === "pending";
   const late = pending && !entry.onCard && entry.date < today;
   const due = pending && (entry.date <= today || !entry.onCard) && !(entry.onCard && entry.transactionId);
   const id = entry.transactionId;
+  const applied = entry.depositId !== null;
+  // A aplicação não se edita aqui: quem cuida dela é a tela de Investimentos.
+  const open = () => (applied ? router.push("/investimentos") : openWindow(id ? { type: "edit", entry } : { type: "pay", entry }));
 
   const items: MenuItem[] = [];
-  if (id) items.push({ label: "Editar", icon: PencilSimpleIcon, onSelect: () => openWindow({ type: "edit", entry }) });
-  if (!id) items.push({ label: "Confirmar com outro valor", icon: PencilSimpleIcon, onSelect: () => openWindow({ type: "pay", entry }) });
-  if (!id) items.push({ label: "Pular desta vez", icon: SkipForwardIcon, onSelect: () => actions.skip(entry) });
-  if (id && !pending && (!entry.onCard || entry.recurringId)) items.push({ label: "Voltar para pendente", icon: ArrowUUpLeftIcon, onSelect: () => actions.reopen(entry) });
+  if (id) items.push({ label: "Editar", icon: PencilSimpleIcon, onSelect: open });
+  if (!id && !applied) items.push({ label: "Confirmar com outro valor", icon: PencilSimpleIcon, onSelect: open });
+  if (!id && !applied) items.push({ label: "Pular desta vez", icon: SkipForwardIcon, onSelect: () => actions.skip(entry) });
+  if (applied || (id && !pending && (!entry.onCard || entry.recurringId))) items.push({ label: "Voltar para pendente", icon: ArrowUUpLeftIcon, onSelect: () => actions.reopen(entry) });
+  if (applied) items.push({ label: "Ver em Investimentos", icon: ChartLineUpIcon, onSelect: open });
   if (entry.recurringId) items.push({ label: "Ver em Fixos", icon: RepeatIcon, onSelect: () => router.push("/fixos") });
   if (id) {
     items.push("separator");
@@ -49,23 +54,26 @@ export function EntryRow({ entry, names, today, showDate, inWallet }: {
 
   const details = [
     // Na lista curta o ícone já diz a categoria.
-    !showDate && (category?.name ?? "Sem categoria"),
+    !showDate && (invests ? "Investimento" : (category?.name ?? "Sem categoria")),
     entry.installment && `parcela ${entry.installment.number} de ${entry.installment.count}`,
-    entry.onCard ? !inWallet && names.wallets[entry.walletId] : !showDate && METHOD_LABEL[entry.method].toLowerCase(),
+    entry.onCard ? !inWallet && names.wallets[entry.walletId] : !showDate && !invests && METHOD_LABEL[entry.method].toLowerCase(),
   ].filter(Boolean).join(", ");
 
-  const settle = entry.onCard ? "Confirmar" : entry.kind === "income" ? "Recebi" : "Paguei";
+  const settle = entry.onCard ? "Confirmar" : invests ? "Apliquei" : entry.kind === "income" ? "Recebi" : "Paguei";
+  // "Venceu" confundiria com o vencimento do próprio investimento.
+  const missed = invests ? "era para" : "venceu";
   return (
     <li className="@container">
       <div className={cx("flex items-center gap-1 py-2.5 transition-opacity sm:gap-2", actions.pending && "opacity-50")}>
         <button
           type="button"
-          onClick={() => openWindow(id ? { type: "edit", entry } : { type: "pay", entry })}
+          onClick={open}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left"
         >
-          <CategoryBadge category={category} />
+          {invests ? <InvestmentBadge /> : <CategoryBadge category={category} />}
           <span className="min-w-0 flex-1">
-            <span className="name-row">
+            {/* Com o botão ao lado sobra pouco espaço: no celular o valor desce para o nome não virar uma coluna de palavras. */}
+            <span className={cx("name-row", due && "@max-[30rem]:[&>:first-child]:w-max")}>
               <span className="flex items-center gap-1.5">
                 <span className="name font-semibold">{entry.description}</span>
                 {entry.recurringId && <RepeatIcon size={14} className="shrink-0 text-ink-2" aria-label="fixo" />}
@@ -76,7 +84,7 @@ export function EntryRow({ entry, names, today, showDate, inWallet }: {
               </span>
             </span>
             <span className="name text-sm text-ink-2">
-              {showDate && <span className={cx(late && "font-semibold text-danger")}>{late ? `venceu ${shortDay(entry.date, today)}` : shortDay(entry.date, today)}{details && ", "}</span>}
+              {showDate && <span className={cx(late && "font-semibold text-danger")}>{late ? `${missed} ${shortDay(entry.date, today)}` : shortDay(entry.date, today)}{details && ", "}</span>}
               {details}
             </span>
           </span>

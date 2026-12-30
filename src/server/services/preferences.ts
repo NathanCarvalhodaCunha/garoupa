@@ -67,7 +67,7 @@ export async function isUntouched({ db, userId }: { db: Ctx["db"] | Tx; userId: 
 /** Apaga tudo, até as contas e categorias que vieram prontas. Quem chama põe outras no lugar. */
 export async function wipe(tx: Tx, userId: string): Promise<void> {
   // Filhos antes dos pais, por causa das chaves estrangeiras.
-  for (const table of [goalEntry, goal, investmentEntry, investment, transaction, recurringSkip, recurring, category, wallet]) {
+  for (const table of [goalEntry, goal, investmentEntry, transaction, recurringSkip, recurring, investment, category, wallet]) {
     await tx.delete(table).where(eq(table.userId, userId));
   }
   await tx.update(preferences).set({ monthlyLimit: null, sample: false, onboarded: false }).where(eq(preferences.userId, userId));

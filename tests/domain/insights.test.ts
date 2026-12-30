@@ -6,7 +6,7 @@ import type { LedgerEntry } from "@/domain/types";
 
 const today = "2026-12-15";
 const entry = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({
-  key: Math.random().toString(36), transactionId: "t", kind: "expense", description: "Compra", amount: 10_000, date: "2026-12-10",
+  key: Math.random().toString(36), transactionId: "t", depositId: null, kind: "expense", description: "Compra", amount: 10_000, date: "2026-12-10",
   walletId: "conta", categoryId: "mercado", method: "pix", status: "done", recurringId: null, occurrenceDate: null, installment: null,
   onCard: false, invoiceMonth: null, notes: null, ...over,
 });

@@ -18,7 +18,7 @@
 - [x] Guided tutorial on the first login: it goes through every screen, says how to use each one and can be reopened at any part
 - [x] Dashboard with the month as an engraved ring, like the ones printed on banknotes: it loses its ink as the money is spent, next to what is left and how much that gives per day
 - [x] Quick entry in plain Portuguese: `mercado 82,50 ontem no débito` becomes an expense with amount, date, account and category
-- [x] Recurring income and bills, from weekly to yearly, with automatic payment, a calendar and a warning when a price goes up
+- [x] Recurring income, bills and investments, from weekly to yearly, with automatic payment, a calendar and a warning when a price goes up
 - [x] Credit cards with closing and due dates, invoices, instalments and a calculator that compares paying in cash with paying in instalments
 - [x] Budget by category, with a warning before the limit is reached
 - [x] Goals and investments (CDB, LCI, LCA, Tesouro Direto, savings, funds and stocks), using the daily rates of the Brazilian Central Bank and with income tax already deducted

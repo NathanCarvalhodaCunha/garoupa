@@ -42,6 +42,9 @@ export const METHOD_LABEL: Record<Method, string> = {
 
 export type EntryKind = "income" | "expense";
 export type TransactionKind = EntryKind | "transfer";
+/** O que pode ser fixo. O investimento sai da conta, mas é dinheiro guardado: não conta como gasto. */
+export const FIXED_KINDS = ["income", "expense", "investment"] as const;
+export type FixedKind = (typeof FIXED_KINDS)[number];
 
 export interface InstallmentRef {
   groupId: string;
@@ -49,12 +52,14 @@ export interface InstallmentRef {
   count: number;
 }
 
-/** Uma linha do livro-caixa: ou já está registrada, ou é prevista por um gasto fixo. */
+/** Uma linha do livro-caixa: ou já está registrada, ou é prevista por um fixo. */
 export interface LedgerEntry {
-  /** Id da transação; nas previstas, "regra:data". */
+  /** Id da transação ou da aplicação; nas previstas, "regra:data". */
   key: string;
   transactionId: string | null;
-  kind: EntryKind;
+  /** A aplicação que um investimento fixo já virou. */
+  depositId: string | null;
+  kind: FixedKind;
   description: string;
   amount: Cents;
   date: IsoDate;

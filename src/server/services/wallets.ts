@@ -156,7 +156,7 @@ export async function removeWallet(ctx: Ctx, id: string): Promise<"deleted" | "a
     .from(recurring)
     .where(and(eq(recurring.userId, userId), eq(recurring.walletId, id), eq(recurring.paused, false)))
     .limit(1);
-  if (active) throw new UserError("Há gastos ou receitas fixas nesta conta. Mude-os de conta antes de remover.");
+  if (active) throw new UserError("Há fixos nesta conta. Mude-os de conta antes de remover.");
 
   const [used] = await db
     .select({ id: transaction.id })

@@ -1,6 +1,6 @@
 import { formatMoney, type Cents } from "@/domain/money";
 import type { Note, WalletKind } from "@/domain/types";
-import { BankIcon, CATEGORY_ICONS, CreditCardIcon, MoneyIcon, TicketIcon, VaultIcon, type Icon } from "../icons";
+import { BankIcon, CATEGORY_ICONS, ChartLineUpIcon, CreditCardIcon, MoneyIcon, TicketIcon, VaultIcon, type Icon } from "../icons";
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
 
@@ -88,6 +88,9 @@ export function Badge({ icon: Glyph, note, size = "md" }: { icon: Icon; note: No
 export const CategoryBadge = ({ category, size }: { category: { icon: string; color: Note } | null | undefined; size?: "sm" | "md" }) => (
   <Badge icon={(CATEGORY_ICONS[category?.icon ?? "tag"] ?? CATEGORY_ICONS.tag).icon} note={category?.color ?? "lobo-guara"} size={size} />
 );
+
+/** Investimento fixo, na mesma cor da parte guardada do círculo do mês. */
+export const InvestmentBadge = () => <Badge icon={ChartLineUpIcon} note="mico" />;
 
 export const WALLET_ICONS: Record<WalletKind, Icon> = {
   checking: BankIcon, savings: VaultIcon, cash: MoneyIcon, benefit: TicketIcon, credit_card: CreditCardIcon,

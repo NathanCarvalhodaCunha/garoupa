@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { formatDate, minDate } from "@/domain/dates";
 import { normalize } from "@/domain/text";
-import type { LedgerEntry } from "@/domain/types";
+import type { FixedKind, LedgerEntry } from "@/domain/types";
 import { BookOpenIcon, PlusIcon } from "../icons";
 import { NAV } from "../shell/routes";
 import { openTutorial, stepIsOpen } from "../tutorial/store";
@@ -45,7 +45,7 @@ export function EntryWindows({ book }: { book: Book }) {
   const props = { open: true, onOpenChange: (next: boolean) => { if (!next) close(); } };
   if (!open) return null;
   if (open.type === "command") return <Dialog {...props} title="Ir para ou lançar"><Command book={book} /></Dialog>;
-  if (open.type === "pay") return <Dialog {...props} title={open.entry.kind === "income" ? "Confirmar recebimento" : "Confirmar pagamento"}><PayForm entry={open.entry} today={book.today} /></Dialog>;
+  if (open.type === "pay") return <Dialog {...props} title={CONFIRM[open.entry.kind].title}><PayForm entry={open.entry} today={book.today} /></Dialog>;
   if (open.type === "transfer") {
     const { id, ...draft } = open.transfer;
     return <Dialog {...props} title="Editar transferência"><EntryForm key={id} book={book} transferId={id} draft={{ ...draft, kind: "transfer" }} onDone={close} /></Dialog>;
@@ -55,16 +55,23 @@ export function EntryWindows({ book }: { book: Book }) {
   return <Dialog {...props} title={title}><EntryForm book={book} draft={open.draft} onDone={close} /></Dialog>;
 }
 
+const CONFIRM: Record<FixedKind, { title: string; when: string; day: string }> = {
+  expense: { title: "Confirmar pagamento", when: "com vencimento em", day: "Paguei em" },
+  income: { title: "Confirmar recebimento", when: "com vencimento em", day: "Recebi em" },
+  investment: { title: "Confirmar aplicação", when: "com aplicação prevista para", day: "Apliquei em" },
+};
+
 function PayForm({ entry, today }: { entry: LedgerEntry; today: string }) {
   const [amount, setAmount] = useState<number | null>(entry.amount);
   const [paidOn, setPaidOn] = useState(minDate(entry.date, today));
   const actions = useEntryActions();
+  const { when, day } = CONFIRM[entry.kind];
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (amount) actions.pay(entry, { amount, paidOn, done: close }); }} className="space-y-4">
-      <p className="text-ink-2"><strong className="text-ink">{entry.description}</strong>, com vencimento em {formatDate(entry.date)}. Se o valor veio diferente desta vez, ajuste aqui. Os próximos meses continuam como estão.</p>
+      <p className="text-ink-2"><strong className="text-ink">{entry.description}</strong>, {when} {formatDate(entry.date)}. Se desta vez o valor foi outro, ajuste aqui. Os próximos meses continuam como estão.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Valor">{(p) => <MoneyInput {...p} value={amount} onChange={setAmount} autoFocus />}</Field>
-        {!entry.onCard && <Field label={entry.kind === "income" ? "Recebi em" : "Paguei em"}>{(p) => <Input {...p} type="date" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />}</Field>}
+        {!entry.onCard && <Field label={day}>{(p) => <Input {...p} type="date" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />}</Field>}
       </div>
       <DialogActions>
         <Button look="plain" onClick={close}>Cancelar</Button>

@@ -3,11 +3,12 @@ import { buildInstallments, invoiceMonthFor } from "../../domain/cards";
 import { firstDay, isIsoDate, minDate, monthOf, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
 import type { Cents } from "../../domain/money";
 import { occurrencesBetween } from "../../domain/recurrence";
+import { depositEntry } from "../../domain/ledger";
 import { normalize } from "../../domain/text";
 import type { EntryKind, LedgerEntry, Method } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
-import { category, recurring, recurringSkip, transaction } from "../db/schema";
-import { loadCards, loadLedger, toLedgerTransaction } from "./ledger";
+import { category, investment, investmentEntry, recurring, recurringSkip, transaction } from "../db/schema";
+import { depositOf, fixedDeposits, loadCards, loadLedger, toLedgerTransaction } from "./ledger";
 import { cardOf, getWallet, invoiceToPay } from "./wallets";
 
 export interface TransactionInput {
@@ -164,7 +165,7 @@ export async function setPaid(ctx: Ctx, id: string, paid: boolean): Promise<void
     .where(and(eq(transaction.userId, userId), eq(transaction.id, id)));
 }
 
-/** Confirma um fixo previsto: ele vira transação de verdade. */
+/** Confirma um fixo previsto: ele vira transação de verdade ou, no investimento, uma aplicação. */
 interface Occurrence {
   recurringId: string;
   date: IsoDate;
@@ -183,10 +184,19 @@ async function registerOccurrence(ctx: Ctx, input: Occurrence): Promise<string |
   const { db, userId, today } = ctx;
   const rule = await getRule(ctx, input.recurringId);
   if (!isIsoDate(input.date) || occurrencesBetween(rule, input.date, input.date).length === 0) {
-    throw new UserError("Essa data não faz parte do gasto fixo.");
+    throw new UserError("Essa data não faz parte deste fixo.");
   }
   const card = cardOf(await getWallet(ctx, rule.walletId));
   const date = card ? input.date : (input.paidOn ?? minDate(input.date, today));
+  if (rule.kind === "investment") {
+    if (date > today) throw new UserError("A data não pode ser no futuro.", "paidOn");
+    const [deposit] = await db
+      .insert(investmentEntry)
+      .values(depositOf(rule, input.date, { amount: input.amount ?? rule.amount, date }))
+      .onConflictDoNothing()
+      .returning({ id: investmentEntry.id });
+    return deposit?.id ?? null;
+  }
   const [row] = await db
     .insert(transaction)
     .values({
@@ -211,7 +221,7 @@ async function registerOccurrence(ctx: Ctx, input: Occurrence): Promise<string |
 export interface Settled {
   /** Já existiam e estavam pendentes. */
   paid: string[];
-  /** Fixos previstos que viraram transação. */
+  /** Fixos previstos que viraram transação ou aplicação. */
   confirmed: string[];
 }
 
@@ -240,24 +250,26 @@ export async function settleAll(ctx: Ctx): Promise<Settled> {
   });
 }
 
-export async function unsettle({ db, userId }: Ctx, { paid, confirmed }: Settled): Promise<void> {
-  const own = (ids: string[]) => and(eq(transaction.userId, userId), inArray(transaction.id, ids));
-  await db.transaction(async (tx) => {
-    if (paid.length) await tx.update(transaction).set({ paid: false }).where(own(paid));
-    if (confirmed.length) await tx.delete(transaction).where(and(own(confirmed), isNotNull(transaction.recurringId)));
+export async function unsettle(ctx: Ctx, { paid, confirmed }: Settled): Promise<void> {
+  await ctx.db.transaction(async (tx) => {
+    if (paid.length) await tx.update(transaction).set({ paid: false }).where(and(eq(transaction.userId, ctx.userId), inArray(transaction.id, paid)));
+    await unconfirm({ ...ctx, db: tx }, confirmed);
   });
 }
 
-/** Desfaz uma confirmação: volta a ser previsto. */
-export async function unconfirmOccurrence({ db, userId }: Ctx, transactionId: string): Promise<void> {
-  await db
-    .delete(transaction)
-    .where(and(eq(transaction.userId, userId), eq(transaction.id, transactionId), isNotNull(transaction.recurringId)));
+/** Desfaz uma confirmação, de transação ou de aplicação: volta a ser previsto. */
+export const unconfirmOccurrence = (ctx: Ctx, id: string): Promise<void> => ctx.db.transaction((tx) => unconfirm({ ...ctx, db: tx }, [id]));
+
+async function unconfirm({ db, userId }: Ctx, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  for (const table of [transaction, investmentEntry]) {
+    await db.delete(table).where(and(eq(table.userId, userId), inArray(table.id, ids), isNotNull(table.recurringId)));
+  }
 }
 
 export async function skipOccurrence(ctx: Ctx, recurringId: string, date: IsoDate): Promise<void> {
   const rule = await getRule(ctx, recurringId);
-  if (!isIsoDate(date) || occurrencesBetween(rule, date, date).length === 0) throw new UserError("Essa data não faz parte do gasto fixo.");
+  if (!isIsoDate(date) || occurrencesBetween(rule, date, date).length === 0) throw new UserError("Essa data não faz parte deste fixo.");
   await ctx.db.insert(recurringSkip).values({ userId: ctx.userId, recurringId, occurrenceDate: date }).onConflictDoNothing();
 }
 
@@ -269,7 +281,7 @@ export async function unskipOccurrence({ db, userId }: Ctx, recurringId: string,
 
 async function getRule({ db, userId }: Ctx, id: string) {
   const [rule] = await db.select().from(recurring).where(and(eq(recurring.userId, userId), eq(recurring.id, id)));
-  if (!rule) throw new UserError("Esse gasto fixo não existe mais.");
+  if (!rule) throw new UserError("Esse fixo não existe mais.");
   return rule;
 }
 
@@ -350,20 +362,23 @@ const PLAIN = "aaaaaeeeeiiiiooooouuuuc";
 export async function searchTransactions(ctx: Ctx, text: string): Promise<LedgerEntry[]> {
   const { db, userId, today } = ctx;
   const pattern = `%${normalize(text).replace(/[\\%_]/g, "\\$&")}%`;
-  const [rows, cards] = await Promise.all([
+  const matches = (column: typeof transaction.description | typeof investment.name) => sql`translate(lower(${column}), ${ACCENTED}, ${PLAIN}) like ${pattern}`;
+  const [rows, deposits, cards] = await Promise.all([
     db
       .select()
       .from(transaction)
-      .where(and(eq(transaction.userId, userId), ne(transaction.kind, "transfer"), sql`translate(lower(${transaction.description}), ${ACCENTED}, ${PLAIN}) like ${pattern}`))
+      .where(and(eq(transaction.userId, userId), ne(transaction.kind, "transfer"), matches(transaction.description)))
       .orderBy(desc(transaction.date))
       .limit(200),
+    fixedDeposits(ctx, matches(investment.name)),
     loadCards(ctx),
   ]);
-  return rows.map(toLedgerTransaction).map((t) => {
+  const found = rows.map(toLedgerTransaction).map((t): LedgerEntry => {
     const { paid, ...rest } = t;
     const onCard = cards.has(t.walletId);
-    return { ...rest, notes: t.notes ?? null, key: t.id, transactionId: t.id, onCard, status: (onCard ? t.date <= today : paid) ? "done" : "pending" };
+    return { ...rest, notes: t.notes ?? null, key: t.id, transactionId: t.id, depositId: null, onCard, status: (onCard ? t.date <= today : paid) ? "done" : "pending" };
   });
+  return [...found, ...deposits.map(depositEntry)].sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** Última categoria usada para cada descrição: é assim que o sistema aprende. */

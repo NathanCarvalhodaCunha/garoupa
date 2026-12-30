@@ -5,8 +5,9 @@ import {
 } from "../../domain/investments";
 import { formatMoney, type Cents } from "../../domain/money";
 import { UserError, type Ctx } from "../context";
-import { goal, investment, investmentEntry } from "../db/schema";
+import { goal, investment, investmentEntry, recurring, recurringSkip } from "../db/schema";
 import { loadRates, type RateFetcher } from "./rates";
+import { dropRules } from "./recurring";
 import { getWallet } from "./wallets";
 
 export interface InvestmentView {
@@ -63,6 +64,11 @@ export async function listInvestments(
   return { positions, rates, ratesUpdated: updated };
 }
 
+/** Só os nomes, para escolher um numa lista sem buscar as taxas. */
+export const investmentNames = ({ db, userId }: Ctx): Promise<Array<{ id: string; name: string }>> =>
+  db.select({ id: investment.id, name: investment.name }).from(investment)
+    .where(and(eq(investment.userId, userId), isNull(investment.archivedAt))).orderBy(asc(investment.createdAt));
+
 export interface InvestmentInput {
   name: string;
   institution: string | null;
@@ -75,12 +81,16 @@ export interface InvestmentInput {
 export async function saveInvestment(ctx: Ctx, id: string | null, input: InvestmentInput): Promise<string> {
   const { db, userId } = ctx;
   if (id) {
-    const updated = await db
-      .update(investment)
-      .set(input)
-      .where(and(eq(investment.userId, userId), eq(investment.id, id)))
-      .returning({ id: investment.id });
-    if (!updated.length) throw new UserError("Esse investimento não existe mais.");
+    await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(investment)
+        .set(input)
+        .where(and(eq(investment.userId, userId), eq(investment.id, id)))
+        .returning({ id: investment.id });
+      if (!updated.length) throw new UserError("Esse investimento não existe mais.");
+      // O investimento fixo se chama como o lugar onde aplica.
+      await tx.update(recurring).set({ description: input.name }).where(and(eq(recurring.userId, userId), eq(recurring.investmentId, id)));
+    });
     return id;
   }
   const [row] = await db.insert(investment).values({ ...input, userId }).returning({ id: investment.id });
@@ -118,13 +128,22 @@ export async function addInvestmentEntry(
 }
 
 export async function deleteInvestmentEntry({ db, userId }: Ctx, id: string): Promise<void> {
-  await db.delete(investmentEntry).where(and(eq(investmentEntry.userId, userId), eq(investmentEntry.id, id)));
+  await db.transaction(async (tx) => {
+    const [removed] = await tx.delete(investmentEntry).where(and(eq(investmentEntry.userId, userId), eq(investmentEntry.id, id))).returning();
+    // Apagar a aplicação de um fixo não pode fazer ela voltar como prevista.
+    if (removed?.recurringId) {
+      await tx.insert(recurringSkip).values({ userId, recurringId: removed.recurringId, occurrenceDate: removed.occurrenceDate! }).onConflictDoNothing();
+    }
+  });
 }
 
-/** Apaga o investimento e solta as metas que o acompanhavam. */
-export async function deleteInvestment({ db, userId }: Ctx, id: string): Promise<void> {
+/** Apaga o investimento e os fixos que aplicavam nele, e solta as metas que o acompanhavam. */
+export async function deleteInvestment(ctx: Ctx, id: string): Promise<void> {
+  const { db, userId } = ctx;
   await db.transaction(async (tx) => {
     await tx.update(goal).set({ investmentId: null }).where(and(eq(goal.userId, userId), eq(goal.investmentId, id)));
+    const rules = await tx.select({ id: recurring.id }).from(recurring).where(and(eq(recurring.userId, userId), eq(recurring.investmentId, id)));
+    await dropRules({ ...ctx, db: tx }, rules.map((rule) => rule.id));
     await tx.delete(investment).where(and(eq(investment.userId, userId), eq(investment.id, id)));
   });
 }

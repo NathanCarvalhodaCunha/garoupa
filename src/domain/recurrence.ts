@@ -1,4 +1,4 @@
-import { addDays, dateIn, dayOf, diffDays, diffMonths, formatDayMonth, monthOf, shiftMonth, WEEKDAYS, weekdayOf, type IsoDate } from "./dates";
+import { addDays, addMonths, dateIn, dayOf, diffDays, diffMonths, formatDate, formatDayMonth, monthOf, shiftMonth, WEEKDAYS, weekdayOf, type IsoDate } from "./dates";
 import type { Cents } from "./money";
 
 export const FREQUENCIES = [
@@ -72,13 +72,17 @@ export const yearlyAmount = (amount: Cents, frequency: Frequency): Cents => amou
 /** Quanto a regra pesa por mês, em média. */
 export const monthlyAmount = (amount: Cents, frequency: Frequency): Cents =>
   Math.round(yearlyAmount(amount, frequency) / 12);
+/** Quanto a regra soma nos 12 meses a partir de `today`, contando quando ela começa e quando acaba. */
+export const yearAhead = (rule: RecurrenceRule & { amount: Cents }, today: IsoDate): Cents =>
+  rule.amount * occurrencesBetween(rule, today, addDays(addMonths(today, 12), -1)).length;
 
-/** Como se fala: "todo dia 10", "toda segunda", "a cada 3 meses, próximo em 15/03". */
-export function describeSchedule({ frequency, startDate }: RecurrenceRule, next: IsoDate | null): string {
-  if (frequency === "monthly") return `todo dia ${dayOf(startDate)}`;
+/** Como se fala: "todo dia 10", "toda segunda até 28/06/2027", "a cada 3 meses, próximo em 15/03". */
+export function describeSchedule({ frequency, startDate, endDate }: RecurrenceRule, next: IsoDate | null): string {
+  const until = endDate ? ` até ${formatDate(endDate)}` : "";
+  if (frequency === "monthly") return `todo dia ${dayOf(startDate)}${until}`;
   if (frequency === "weekly") {
     const day = weekdayOf(startDate);
-    return `${day === 0 || day === 6 ? "todo" : "toda"} ${WEEKDAYS[day]}`;
+    return `${day === 0 || day === 6 ? "todo" : "toda"} ${WEEKDAYS[day]}${until}`;
   }
-  return `${FREQUENCY_LABEL[frequency].toLowerCase()}${next ? `, próximo em ${formatDayMonth(next)}` : ""}`;
+  return `${FREQUENCY_LABEL[frequency].toLowerCase()}${until}${next ? `, próximo em ${formatDayMonth(next)}` : ""}`;
 }

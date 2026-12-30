@@ -5,8 +5,7 @@ import { MonthNav } from "@/components/month-nav";
 import { Amount, Empty, Meter, Money, PageHeader, PageSkeleton, Panel } from "@/components/ui/basics";
 import { monthName, monthOf } from "@/domain/dates";
 import { tallyBy } from "@/domain/ledger";
-import { sum } from "@/domain/money";
-import { monthOutlook } from "@/domain/outlook";
+import { allocateMonth, monthOutlook } from "@/domain/outlook";
 import { getCategories, monthParam } from "@/server/page";
 import { loadHistory, loadMonth, savedInMonth } from "@/server/services/ledger";
 import { getCtx, getPrefs } from "@/server/session";
@@ -32,8 +31,7 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
   const rows = categories.filter((c) => c.kind === "expense").map(row);
   const limited = rows.filter((r) => r.category.budget).sort((a, b) => b.spent / b.category.budget! - a.spent / a.category.budget!);
   const free = rows.filter((r) => !r.category.budget).sort((a, b) => b.spent - a.spent || b.usual - a.usual);
-  const planned = sum(limited.map((r) => r.category.budget!));
-  const unplanned = outlook.base - planned;
+  const plan = allocateMonth(outlook, limited.map((r) => ({ budget: r.category.budget!, spent: r.spent })));
   const current = month === monthOf(today);
   const uncategorized = spent.get(null) ?? 0;
 
@@ -47,9 +45,17 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
         </div>
         {outlook.base > 0 && limited.length > 0 && (
           <>
-            <div className="mt-3"><Meter value={planned / outlook.base} over={unplanned < 0} label="Parte do mês já distribuída em limites" /></div>
+            <div className="mt-3"><Meter value={1 - plan.left / outlook.base} over={plan.left < 0} label="Parte do mês que já tem destino" /></div>
             <p className="mt-1.5 text-sm text-ink-2">
-              Os limites somam <Money value={planned} className="text-ink" />{unplanned >= 0 ? <>; sobram <Money value={unplanned} className="text-ink" /> sem destino.</> : <>, <strong className="text-danger"><Amount value={-unplanned} /> a mais do que há no mês</strong>.</>}
+              Os limites somam <Money value={plan.planned} className="text-ink" />{plan.outside > 0 && <> e os outros gastos do mês, <Money value={plan.outside} className="text-ink" /></>}.{" "}
+              {(plan.saved > 0 || outlook.investing > 0) && (
+                <>
+                  Você {plan.saved > 0 && <>guardou <Money value={plan.saved} className="text-ink" /></>}
+                  {plan.saved > 0 && outlook.investing > 0 && " e ainda "}
+                  {outlook.investing > 0 && <>vai investir <Money value={outlook.investing} className="text-ink" /></>}.{" "}
+                </>
+              )}
+              {plan.left >= 0 ? <>Sobram <Money value={plan.left} className="text-ink" /> sem destino.</> : <strong className="text-danger">São <Amount value={-plan.left} /> a mais do que há no mês.</strong>}
             </p>
           </>
         )}

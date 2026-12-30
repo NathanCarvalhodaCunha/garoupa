@@ -1,16 +1,17 @@
-import { and, asc, eq, gte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { addDays, type IsoDate } from "../../domain/dates";
 import type { Cents } from "../../domain/money";
-import { monthlyAmount, nextOccurrence, occurrencesBetween, yearlyAmount, type Frequency } from "../../domain/recurrence";
-import type { EntryKind, Method } from "../../domain/types";
+import { monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, type Frequency } from "../../domain/recurrence";
+import type { FixedKind, Method } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
-import { category, recurring, recurringSkip, transaction } from "../db/schema";
+import { category, investment, investmentEntry, recurring, recurringSkip, transaction } from "../db/schema";
 import { occurrenceKey } from "../../domain/ledger";
 import { registerDue, settledOccurrences } from "./ledger";
 import { cardOf, getWallet } from "./wallets";
 
 export interface RecurringInput {
-  kind: EntryKind;
+  kind: FixedKind;
+  /** Nos investimentos vale o nome de onde o dinheiro é aplicado. */
   description: string;
   amount: Cents;
   walletId: string;
@@ -21,11 +22,13 @@ export interface RecurringInput {
   nextDate: IsoDate;
   endDate: IsoDate | null;
   autopay: boolean;
+  /** Obrigatório nos investimentos e nulo no resto. */
+  investmentId: string | null;
 }
 
 export interface RecurringView {
   id: string;
-  kind: EntryKind;
+  kind: FixedKind;
   description: string;
   amount: Cents;
   walletId: string;
@@ -36,10 +39,12 @@ export interface RecurringView {
   endDate: IsoDate | null;
   autopay: boolean;
   paused: boolean;
+  investmentId: string | null;
   /** Próxima ocorrência que ainda não foi registrada; null quando terminou. */
   nextDate: IsoDate | null;
   perMonth: Cents;
-  perYear: Cents;
+  /** Quanto soma nos próximos 12 meses, contando quando começa e quando acaba. */
+  yearAhead: Cents;
 }
 
 /** Primeira ocorrência de hoje em diante que ainda não foi paga nem pulada. */
@@ -76,16 +81,30 @@ export async function listRecurring(ctx: Ctx): Promise<RecurringView[]> {
       endDate: rule.endDate,
       autopay: rule.autopay,
       paused: rule.paused,
+      investmentId: rule.investmentId,
       nextDate: next.get(rule.id) ?? null,
       perMonth: monthlyAmount(rule.amount, rule.frequency),
-      perYear: yearlyAmount(rule.amount, rule.frequency),
+      yearAhead: yearAhead(rule, ctx.today),
     }))
     .sort((a, b) => Number(a.paused) - Number(b.paused) || (a.nextDate ?? "9999").localeCompare(b.nextDate ?? "9999"));
 }
 
-async function validate(ctx: Ctx, input: RecurringInput): Promise<{ method: Method }> {
+/** Confere o que chegou e devolve o que cada tipo de fixo guarda do seu jeito. */
+async function validate(ctx: Ctx, input: RecurringInput): Promise<Pick<RecurringInput, "description" | "method" | "categoryId" | "investmentId">> {
   const { db, userId } = ctx;
-  if (input.endDate && input.endDate < input.nextDate) throw new UserError("O fim precisa ser depois do próximo vencimento.", "endDate");
+  if (input.endDate && input.endDate < input.nextDate) throw new UserError(`O fim precisa ser depois ${input.kind === "investment" ? "da próxima aplicação" : "do próximo vencimento"}.`, "endDate");
+  const card = cardOf(await getWallet(ctx, input.walletId));
+  if (input.kind === "investment") {
+    if (card) throw new UserError("Escolha uma conta, não um cartão.", "walletId");
+    const [target] = input.investmentId
+      ? await db
+          .select({ name: investment.name })
+          .from(investment)
+          .where(and(eq(investment.userId, userId), eq(investment.id, input.investmentId), isNull(investment.archivedAt)))
+      : [];
+    if (!target) throw new UserError("Escolha um investimento da lista.", "investmentId");
+    return { description: target.name, method: "transfer", categoryId: null, investmentId: input.investmentId };
+  }
   if (input.categoryId) {
     const [row] = await db
       .select({ kind: category.kind })
@@ -93,17 +112,16 @@ async function validate(ctx: Ctx, input: RecurringInput): Promise<{ method: Meth
       .where(and(eq(category.userId, userId), eq(category.id, input.categoryId)));
     if (row?.kind !== input.kind) throw new UserError("Escolha uma categoria da lista.", "categoryId");
   }
-  const card = cardOf(await getWallet(ctx, input.walletId));
   if (card && input.kind === "income") throw new UserError("Receita precisa cair numa conta, não num cartão.", "walletId");
-  return { method: card ? "credit" : input.method };
+  return { description: input.description, method: card ? "credit" : input.method, categoryId: input.categoryId, investmentId: null };
 }
 
 export async function createRecurring(ctx: Ctx, input: RecurringInput): Promise<string> {
-  const { method } = await validate(ctx, input);
+  const checked = await validate(ctx, input);
   const { nextDate, ...values } = input;
   const [row] = await ctx.db
     .insert(recurring)
-    .values({ ...values, method, userId: ctx.userId, startDate: nextDate })
+    .values({ ...values, ...checked, userId: ctx.userId, startDate: nextDate })
     .returning({ id: recurring.id });
   if (input.autopay) await registerDue(ctx, row.id);
   return row.id;
@@ -111,9 +129,11 @@ export async function createRecurring(ctx: Ctx, input: RecurringInput): Promise<
 
 export async function updateRecurring(ctx: Ctx, id: string, input: RecurringInput): Promise<void> {
   const { db, userId } = ctx;
-  const { method } = await validate(ctx, input);
+  const checked = await validate(ctx, input);
   const [rule] = await db.select().from(recurring).where(and(eq(recurring.userId, userId), eq(recurring.id, id)));
-  if (!rule) throw new UserError("Esse gasto fixo não existe mais.");
+  if (!rule) throw new UserError("Esse fixo não existe mais.");
+  // Cada tipo registra num lugar: se um virasse o outro, a mesma data poderia ser confirmada duas vezes.
+  if ((rule.kind === "investment") !== (input.kind === "investment")) throw new UserError("Um investimento fixo não vira gasto nem receita, nem o contrário. Crie um novo.");
   const { nextDate, ...values } = input;
   // Mudar a data ou a frequência vale daqui para a frente. Mexer no início da
   // regra sem isso faria surgirem cobranças em meses que já passaram.
@@ -121,7 +141,7 @@ export async function updateRecurring(ctx: Ctx, id: string, input: RecurringInpu
   const rescheduled = input.frequency !== rule.frequency || nextDate !== expected;
   await db
     .update(recurring)
-    .set({ ...values, method, startDate: rescheduled ? nextDate : rule.startDate })
+    .set({ ...values, ...checked, startDate: rescheduled ? nextDate : rule.startDate })
     .where(and(eq(recurring.userId, userId), eq(recurring.id, id)));
   if (input.autopay) await registerDue(ctx, id);
 }
@@ -130,7 +150,7 @@ export async function updateRecurring(ctx: Ctx, id: string, input: RecurringInpu
 export async function setRecurringPaused(ctx: Ctx, id: string, paused: boolean): Promise<void> {
   const { db, userId, today } = ctx;
   const [rule] = await db.select().from(recurring).where(and(eq(recurring.userId, userId), eq(recurring.id, id)));
-  if (!rule) throw new UserError("Esse gasto fixo não existe mais.");
+  if (!rule) throw new UserError("Esse fixo não existe mais.");
   if (!paused && rule.paused) {
     const settled = await settledOccurrences(ctx, rule.startDate, today);
     const missed = occurrencesBetween(rule, rule.startDate, addDays(today, -1)).filter((date) => !settled.has(occurrenceKey(id, date)));
@@ -143,14 +163,15 @@ export async function setRecurringPaused(ctx: Ctx, id: string, paused: boolean):
 }
 
 /** O histórico fica: só deixa de gerar novas cobranças. */
-export async function deleteRecurring({ db, userId }: Ctx, id: string): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx
-      .update(transaction)
-      .set({ recurringId: null, occurrenceDate: null })
-      .where(and(eq(transaction.userId, userId), eq(transaction.recurringId, id)));
-    await tx.delete(recurring).where(and(eq(recurring.userId, userId), eq(recurring.id, id)));
-  });
+export const deleteRecurring = (ctx: Ctx, id: string): Promise<void> => ctx.db.transaction((tx) => dropRules({ ...ctx, db: tx }, [id]));
+
+/** Solta o que as regras já registraram antes de apagá-las. Rode dentro de uma transação do banco. */
+export async function dropRules({ db, userId }: Ctx, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  for (const table of [transaction, investmentEntry]) {
+    await db.update(table).set({ recurringId: null, occurrenceDate: null }).where(and(eq(table.userId, userId), inArray(table.recurringId, ids)));
+  }
+  await db.delete(recurring).where(and(eq(recurring.userId, userId), inArray(recurring.id, ids)));
 }
 
 /** Vencimentos de um período, com o que já foi pago: alimenta o calendário. */

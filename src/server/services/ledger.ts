@@ -1,14 +1,14 @@
-import { and, between, eq, isNotNull, ne, sql } from "drizzle-orm";
+import { and, between, eq, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { invoiceMonthFor, type CardCycle } from "../../domain/cards";
 import { firstDay, lastDay, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
-import { buildLedger, occurrenceKey, type LedgerRecurring, type LedgerTransaction } from "../../domain/ledger";
+import { buildLedger, occurrenceKey, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "../../domain/ledger";
 import { findPriceChanges, type PriceChange } from "../../domain/insights";
 import type { Cents } from "../../domain/money";
 import { occurrencesBetween } from "../../domain/recurrence";
 import type { LedgerEntry } from "../../domain/types";
 import type { Ctx } from "../context";
 import { inBatches } from "../db/batches";
-import { goalEntry, investmentEntry, recurring, recurringSkip, transaction, wallet } from "../db/schema";
+import { goalEntry, investment, investmentEntry, recurring, recurringSkip, transaction, wallet } from "../db/schema";
 import { cardOf } from "./wallets";
 
 type TransactionRow = typeof transaction.$inferSelect;
@@ -37,29 +37,47 @@ export async function loadCards({ db, userId }: Ctx): Promise<Map<string, CardCy
   return new Map(rows.map((row) => [row.id, cardOf(row)!]));
 }
 
-/** Ocorrências de fixos que já viraram transação ou foram puladas. */
+/** Ocorrências de fixos que já viraram transação ou aplicação, ou foram puladas. */
 export async function settledOccurrences({ db, userId }: Ctx, from: IsoDate, to: IsoDate): Promise<Set<string>> {
-  const [registered, skipped] = await Promise.all([
-    db
-      .select({ id: transaction.recurringId, date: transaction.occurrenceDate })
-      .from(transaction)
-      .where(and(eq(transaction.userId, userId), isNotNull(transaction.recurringId), between(transaction.occurrenceDate, from, to))),
-    db
-      .select({ id: recurringSkip.recurringId, date: recurringSkip.occurrenceDate })
-      .from(recurringSkip)
-      .where(and(eq(recurringSkip.userId, userId), between(recurringSkip.occurrenceDate, from, to))),
-  ]);
-  return new Set([...registered, ...skipped].map((row) => occurrenceKey(row.id!, row.date!)));
+  const found = await Promise.all(
+    [transaction, investmentEntry, recurringSkip].map((table) =>
+      db
+        .select({ id: table.recurringId, date: table.occurrenceDate })
+        .from(table)
+        .where(and(eq(table.userId, userId), isNotNull(table.recurringId), between(table.occurrenceDate, from, to))),
+    ),
+  );
+  return new Set(found.flat().map((row) => occurrenceKey(row.id!, row.date!)));
+}
+
+/** A aplicação que uma ocorrência de investimento fixo vira ao ser confirmada. */
+export const depositOf = (
+  rule: typeof recurring.$inferSelect, occurrenceDate: IsoDate, { amount = rule.amount, date = occurrenceDate }: { amount?: Cents; date?: IsoDate } = {},
+): typeof investmentEntry.$inferInsert => ({
+  userId: rule.userId, investmentId: rule.investmentId!, kind: "deposit", amount, date, walletId: rule.walletId, recurringId: rule.id, occurrenceDate,
+});
+
+/** Aplicações que vieram de investimentos fixos, com o nome de onde o dinheiro está. */
+export async function fixedDeposits({ db, userId }: Ctx, where: SQL | undefined): Promise<LedgerDeposit[]> {
+  const rows = await db
+    .select({ entry: investmentEntry, description: investment.name })
+    .from(investmentEntry)
+    .innerJoin(investment, and(eq(investment.userId, investmentEntry.userId), eq(investment.id, investmentEntry.investmentId)))
+    .where(and(eq(investmentEntry.userId, userId), isNotNull(investmentEntry.recurringId), where));
+  return rows.map(({ entry: { id, amount, date, walletId, recurringId, occurrenceDate }, description }) => ({
+    id, description, amount, date, walletId: walletId!, recurringId: recurringId!, occurrenceDate: occurrenceDate!,
+  }));
 }
 
 /** Livro-caixa de um período. Todas as telas partem daqui. */
 export async function loadLedger(ctx: Ctx, from: IsoDate, to: IsoDate): Promise<LedgerEntry[]> {
   const { db, userId, today } = ctx;
-  const [transactions, rules, settled, cards] = await Promise.all([
+  const [transactions, deposits, rules, settled, cards] = await Promise.all([
     db
       .select()
       .from(transaction)
       .where(and(eq(transaction.userId, userId), ne(transaction.kind, "transfer"), between(transaction.date, from, to))),
+    fixedDeposits(ctx, between(investmentEntry.date, from, to)),
     db.select().from(recurring).where(and(eq(recurring.userId, userId), eq(recurring.paused, false))),
     settledOccurrences(ctx, from, to),
     loadCards(ctx),
@@ -69,6 +87,7 @@ export async function loadLedger(ctx: Ctx, from: IsoDate, to: IsoDate): Promise<
     to,
     today,
     transactions: transactions.map(toLedgerTransaction),
+    deposits,
     recurring: rules satisfies LedgerRecurring[],
     settled,
     cards,
@@ -122,11 +141,17 @@ export async function registerDue(ctx: Ctx, onlyRule?: string): Promise<number> 
 
   const from = due.reduce((min, rule) => (rule.startDate < min ? rule.startDate : min), today);
   const [settled, cards] = await Promise.all([settledOccurrences(ctx, from, today), loadCards(ctx)]);
-  const rows = due.flatMap((rule) => {
+  const payments: Array<typeof transaction.$inferInsert> = [];
+  const deposits: Array<typeof investmentEntry.$inferInsert> = [];
+  for (const rule of due) {
     const card = cards.get(rule.walletId);
-    return occurrencesBetween(rule, rule.startDate, today)
-      .filter((date) => !settled.has(occurrenceKey(rule.id, date)))
-      .map((date) => ({
+    for (const date of occurrencesBetween(rule, rule.startDate, today)) {
+      if (settled.has(occurrenceKey(rule.id, date))) continue;
+      if (rule.kind === "investment") {
+        deposits.push(depositOf(rule, date));
+        continue;
+      }
+      payments.push({
         userId,
         kind: rule.kind,
         description: rule.description,
@@ -139,10 +164,12 @@ export async function registerDue(ctx: Ctx, onlyRule?: string): Promise<number> 
         invoiceMonth: card ? invoiceMonthFor(date, card) : null,
         recurringId: rule.id,
         occurrenceDate: date,
-      }));
-  });
-  for (const part of inBatches(rows)) await db.insert(transaction).values(part).onConflictDoNothing();
-  return rows.length;
+      });
+    }
+  }
+  for (const part of inBatches(payments)) await db.insert(transaction).values(part).onConflictDoNothing();
+  for (const part of inBatches(deposits)) await db.insert(investmentEntry).values(part).onConflictDoNothing();
+  return payments.length + deposits.length;
 }
 
 /** Fixos que neste mês vieram com valor diferente do costume. */

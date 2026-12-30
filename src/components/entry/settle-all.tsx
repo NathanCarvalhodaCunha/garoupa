@@ -20,7 +20,7 @@ export function SettleAll({ count }: { count: number }) {
           toast("Tudo em dia", { action: { label: "Desfazer", onClick: () => run(() => unsettle(settled)) } });
         })}
       >
-        <p>Cada uma entra como paga ou recebida no dia do vencimento, com o valor previsto. É um bom atalho para quem pagou tudo e só não anotou.</p>
+        <p>Cada uma entra como paga, recebida ou aplicada no dia em que vencia, com o valor previsto. É um bom atalho para quem pagou tudo e só não anotou.</p>
       </Confirm>
     </>
   );

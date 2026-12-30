@@ -13,10 +13,18 @@ const inOrder = <T extends { date: string }>(entries: T[]) => [...entries].sort(
 
 const rule = (walletId: string, changes: Partial<RecurringInput> = {}): RecurringInput => ({
   kind: "expense", description: "Aluguel", amount: 120_000, walletId, categoryId: null, method: "pix", frequency: "monthly",
-  nextDate: "2026-12-10", endDate: null, autopay: false, ...changes,
+  nextDate: "2026-12-10", endDate: null, autopay: false, investmentId: null, ...changes,
 });
 
 describe("gastos e receitas fixas", () => {
+  it("a soma dos próximos 12 meses respeita o fim da regra", async () => {
+    const p = await newPerson("2026-12-10");
+    await createRecurring(p.ctx, rule(p.checking));
+    await createRecurring(p.ctx, rule(p.checking, { description: "Curso", amount: 40_000, nextDate: "2027-03-10", endDate: "2027-07-10" }));
+    const rules = await listRecurring(p.ctx);
+    expect(rules.map((r) => [r.description, r.perMonth, r.yearAhead])).toEqual([["Aluguel", 120_000, 1_440_000], ["Curso", 40_000, 200_000]]);
+  });
+
   it("débito automático vira transação paga uma única vez, mesmo rodando várias", async () => {
     const p = await newPerson("2026-10-10");
     await createRecurring(p.ctx, rule(p.checking, { nextDate: "2026-10-10", autopay: true }));

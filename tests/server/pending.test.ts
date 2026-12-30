@@ -12,7 +12,7 @@ describe("pendentes", () => {
     await createTransaction(p.ctx, p.entry(p.checking, { description: "Conserto", date: "2026-11-28", amount: 20_000, paid: false }));
     await createTransaction(p.ctx, p.entry(p.checking, { description: "Futuro", date: "2026-12-26", paid: false }));
     await createRecurring({ ...p.ctx, today: "2026-10-01" }, {
-      kind: "expense", description: "Internet", amount: 9_990, walletId: p.checking, categoryId: null, method: "boleto", frequency: "monthly", nextDate: "2026-10-15", endDate: null, autopay: false,
+      kind: "expense", description: "Internet", amount: 9_990, walletId: p.checking, categoryId: null, method: "boleto", frequency: "monthly", nextDate: "2026-10-15", endDate: null, autopay: false, investmentId: null,
     });
     const names = async () => (await listPending(p.ctx, "2026-12-31")).map((e) => `${e.date} ${e.description}`);
     const before = ["2026-10-15 Internet", "2026-11-15 Internet", "2026-11-28 Conserto", "2026-12-15 Internet", "2026-12-26 Futuro"];

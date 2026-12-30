@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { importRows, previewImport, undoImport, type ImportRow } from "@/server/services/imports";
+import { addInvestmentEntry, listInvestments, saveInvestment } from "@/server/services/investments";
+import { loadMonth } from "@/server/services/ledger";
 import { createRecurring } from "@/server/services/recurring";
 import { createTransaction, listPending, listTransfers, searchTransactions } from "@/server/services/transactions";
 import { listInvoices, listWallets } from "@/server/services/wallets";
@@ -36,7 +38,7 @@ describe("importar extrato", () => {
   it("confirma o fixo em vez de contar duas vezes, e desfazer devolve a pendência", async () => {
     const p = await newPerson("2026-12-20");
     const rule = await createRecurring({ ...p.ctx, today: "2026-12-01" }, {
-      kind: "expense", description: "Internet", amount: 9_990, walletId: p.checking, categoryId: null, method: "boleto", frequency: "monthly", nextDate: "2026-12-15", endDate: null, autopay: false,
+      kind: "expense", description: "Internet", amount: 9_990, walletId: p.checking, categoryId: null, method: "boleto", frequency: "monthly", nextDate: "2026-12-15", endDate: null, autopay: false, investmentId: null,
     });
     const row = line("INTERNET FIBRA", -10_490, "2026-12-16");
     const [{ match }] = await previewImport(p.ctx, p.checking, [row]);
@@ -47,6 +49,36 @@ describe("importar extrato", () => {
     expect(await p.balance(p.checking)).toBe(-10_490);
     await undoImport(p.ctx, ids);
     expect(await listPending(p.ctx, "2026-12-31")).toHaveLength(1);
+  });
+
+  it("a aplicação do investimento fixo vai para o investimento, e a que já está lá não entra como gasto", async () => {
+    const p = await newPerson("2026-12-20");
+    const investmentId = await saveInvestment(p.ctx, null, { name: "CDB do banco", institution: null, kind: "cdb", indexer: "manual", rate: 0, maturity: null });
+    const rule = await createRecurring({ ...p.ctx, today: "2026-12-01" }, {
+      kind: "investment", description: "", amount: 12_000, walletId: p.checking, categoryId: null, method: "transfer", frequency: "monthly",
+      nextDate: "2026-12-15", endDate: null, autopay: false, investmentId,
+    });
+    const row = line("APLICACAO CDB DO BANCO", -12_500, "2026-12-16");
+    const [{ match }] = await previewImport(p.ctx, p.checking, [row]);
+    expect(match).toEqual({ state: "fixed", recurringId: rule, date: "2026-12-15", description: "CDB do banco" });
+
+    const invested = async () => (await listInvestments(p.ctx)).positions[0].position.invested;
+    const send = () => importRows(p.ctx, p.checking, [{ ...row, fixed: { recurringId: rule, date: "2026-12-15" } }], null);
+    const { ids } = await send();
+    expect([ids.length, await invested(), await p.balance(p.checking)]).toEqual([1, 12_500, -12_500]);
+    expect(await loadMonth(p.ctx, "2026-12")).toMatchObject([{ kind: "investment", status: "done", amount: 12_500, date: "2026-12-16" }]);
+    expect((await previewImport(p.ctx, p.checking, [row]))[0].match).toEqual({ state: "similar", description: "CDB do banco", date: "2026-12-16" });
+    expect(await send()).toEqual({ ids: [], repeated: 1 });
+
+    expect(await undoImport(p.ctx, ids)).toBe(1);
+    expect([await invested(), await p.balance(p.checking)]).toEqual([0, 0]);
+    expect(await listPending(p.ctx, "2026-12-31")).toMatchObject([{ kind: "investment", date: "2026-12-15" }]);
+
+    // O que a pessoa anotou direto em Investimentos também é reconhecido, na ida e na volta.
+    await addInvestmentEntry(p.ctx, investmentId, { kind: "deposit", amount: 70_000, date: "2026-12-04", walletId: p.checking });
+    await addInvestmentEntry(p.ctx, investmentId, { kind: "withdrawal", amount: 30_000, date: "2026-12-08", walletId: p.checking });
+    const manual = await previewImport(p.ctx, p.checking, [line("APLICACAO", -70_000, "2026-12-04"), line("RESGATE", 30_000, "2026-12-08"), line("OUTRA COISA", 70_000, "2026-12-04")]);
+    expect(manual.map((r) => r.match.state)).toEqual(["similar", "similar", "new"]);
   });
 
   it("pagamento de fatura vira transferência para o cartão", async () => {

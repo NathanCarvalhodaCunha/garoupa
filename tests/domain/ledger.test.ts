@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildInstallments, invoiceMonthFor, invoicePeriod, invoiceStatus } from "@/domain/cards";
 import { planGoal } from "@/domain/goals";
-import { buildLedger, isVariable, tally, tallyBy, type LedgerRecurring, type LedgerTransaction } from "@/domain/ledger";
-import { cumulativeSpending, monthOutlook, monthParts } from "@/domain/outlook";
+import { buildLedger, isVariable, tally, tallyBy, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "@/domain/ledger";
+import { allocateMonth, cumulativeSpending, monthOutlook, monthParts } from "@/domain/outlook";
 import { METHODS } from "@/domain/types";
 
 const card = { closingDay: 28, dueDay: 5 };
@@ -15,9 +15,9 @@ const rule = (over: Partial<LedgerRecurring> & { id: string }): LedgerRecurring 
   kind: "expense", description: "Fixo", amount: 5000, walletId: "conta", categoryId: "contas", method: "pix",
   paused: false, frequency: "monthly", startDate: "2026-01-15", endDate: null, ...over,
 });
-const ledger = (transactions: LedgerTransaction[], recurring: LedgerRecurring[] = [], settled: string[] = []) =>
+const ledger = (transactions: LedgerTransaction[], recurring: LedgerRecurring[] = [], settled: string[] = [], deposits: LedgerDeposit[] = []) =>
   buildLedger({
-    from: "2026-12-01", to: "2026-12-31", today: "2026-12-25", transactions, recurring,
+    from: "2026-12-01", to: "2026-12-31", today: "2026-12-25", transactions, deposits, recurring,
     settled: new Set(settled), cards: new Map([["cartao", card]]),
   });
 
@@ -133,6 +133,35 @@ describe("previsão do mês", () => {
     const o = monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: 100000, saved: 0 });
     expect(o).toMatchObject({ base: 100000, baseSource: "limit", free: -15000, perDay: 0 });
     expect(monthParts(o).over).toBe(true);
+  });
+
+  it("o que não tem destino desconta os limites, os outros gastos e o que foi guardado", () => {
+    const o = monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: null, saved: 15000 });
+    // Mercado gastou 105.000; a conta de 10.000 a pagar não tem limite.
+    expect(allocateMonth(o, [{ budget: 120000, spent: 105000 }])).toEqual({ planned: 120000, outside: 10000, saved: 15000, left: 155000 });
+    // O que passou do limite também sai do que sobra.
+    expect(allocateMonth(o, [{ budget: 100000, spent: 105000 }])).toEqual({ planned: 100000, outside: 15000, saved: 15000, left: 170000 });
+    expect(allocateMonth(o, []).left).toBe(o.free);
+    expect(allocateMonth(o, [{ budget: 400000, spent: 105000 }]).left).toBe(-125000);
+  });
+
+  it("o investimento fixo espera em a pagar e, confirmado, passa para o guardado sem mudar o que está livre", () => {
+    const salary = tx({ id: "sal", kind: "income", amount: 300000, categoryId: "salario", date: "2026-12-05" });
+    const cdb = rule({ id: "cdb", kind: "investment", description: "CDB", amount: 20000, categoryId: null, startDate: "2026-01-20" });
+    const deposit = { id: "d", description: "CDB", amount: 20000, date: "2026-12-21", walletId: "conta", recurringId: "cdb", occurrenceDate: "2026-12-20" };
+    const month = (entries: ReturnType<typeof ledger>, saved: number) => monthOutlook({ month: "2026-12", today: "2026-12-25", entries, history: [], limit: null, saved });
+
+    const waiting = month(ledger([salary], [cdb]), 0);
+    expect(waiting).toMatchObject({ spent: 0, upcoming: 20000, investing: 20000, saved: 0, free: 280000, projectedFree: 280000 });
+    expect(allocateMonth(waiting, [])).toEqual({ planned: 0, outside: 0, saved: 0, left: 280000 });
+
+    const entries = ledger([salary], [cdb], ["cdb:2026-12-20"], [deposit]);
+    expect(entries.map((e) => [e.description, e.kind, e.status, e.transactionId, e.depositId])).toEqual([["CDB", "investment", "done", null, "d"], ["Compra", "income", "done", "sal", null]]);
+    const done = month(entries, 20000);
+    expect(done).toMatchObject({ spent: 0, upcoming: 0, investing: 0, saved: 20000, free: 280000, projectedFree: 280000 });
+    expect(allocateMonth(done, [])).toEqual({ planned: 0, outside: 0, saved: 20000, left: 280000 });
+    expect(tally(entries, "expense").total).toBe(0);
+    expect(cumulativeSpending(entries, "2026-12", "2026-12-25").at(-1)).toBe(0);
   });
 
   it("mistura o ritmo com o histórico conforme o mês anda", () => {

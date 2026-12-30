@@ -59,7 +59,7 @@ async function Account({ wallet, month: param }: { wallet: WalletView; month?: s
   const [names, ledger, transfers] = await Promise.all([getNames(), loadMonth(ctx, month), listTransfers(ctx, { walletId: wallet.id, from: firstDay(month), to: lastDay(month) })]);
   const entries = ledger.filter((e) => e.walletId === wallet.id);
   const into = tally(entries, "income").done + sum(transfers.filter((t) => t.toWalletId === wallet.id).map((t) => t.amount));
-  const out = tally(entries, "expense").done + sum(transfers.filter((t) => t.walletId === wallet.id).map((t) => t.amount));
+  const out = tally(entries, "expense").done + tally(entries, "investment").done + sum(transfers.filter((t) => t.walletId === wallet.id).map((t) => t.amount));
   return (
     <>
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">

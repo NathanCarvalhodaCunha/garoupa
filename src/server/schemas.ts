@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isIsoDate, isMonthKey } from "../domain/dates";
 import { INDEXERS, INVESTMENT_KINDS } from "../domain/investments";
 import { FREQUENCIES } from "../domain/recurrence";
-import { METHODS, NOTES, WALLET_KINDS } from "../domain/types";
+import { FIXED_KINDS, METHODS, NOTES, WALLET_KINDS } from "../domain/types";
 
 /** Até R$ 1 bilhão: acima disso é erro de digitação, e a soma ainda cabe num número exato. */
 const MAX = 100_000_000_000;
@@ -38,7 +38,7 @@ export const transferInput = z.object({
 });
 
 export const recurringInput = z.object({
-  kind,
+  kind: z.enum(FIXED_KINDS),
   description: text(120, "Diga do que se trata."),
   amount,
   walletId: id,
@@ -48,6 +48,7 @@ export const recurringInput = z.object({
   nextDate: date,
   endDate: date.nullable(),
   autopay: z.boolean(),
+  investmentId: id.nullable(),
 });
 
 export const walletInput = z.object({

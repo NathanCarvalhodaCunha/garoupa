@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, addMonths, dateIn, daysInMonth, diffDays, diffMonths, isIsoDate, isMonthKey, relativeDay, shiftMonth, todayIn } from "@/domain/dates";
 import { businessDaysBetween, easter, isBusinessDay } from "@/domain/holidays";
 import { formatCompact, formatMoney, parseMoney, splitCents, sum } from "@/domain/money";
-import { monthlyAmount, nextOccurrence, occurrencesBetween, yearlyAmount } from "@/domain/recurrence";
+import { describeSchedule, monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, yearlyAmount, type RecurrenceRule } from "@/domain/recurrence";
 
 const plain = (text: string) => text.replace(/\u00a0/g, " ");
 
@@ -108,5 +108,26 @@ describe("recorrência", () => {
     expect(nextOccurrence({ frequency: "monthly", startDate: "2026-01-05", endDate: "2026-06-01" }, "2026-12-25")).toBeNull();
     expect(yearlyAmount(4490, "monthly")).toBe(53880);
     expect(monthlyAmount(120000, "yearly")).toBe(10000);
+  });
+
+  it("soma os próximos 12 meses contando quando começa e quando acaba", () => {
+    const ahead = (over: Partial<RecurrenceRule>) =>
+      yearAhead({ amount: 10000, frequency: "monthly", startDate: "2026-01-05", endDate: null, ...over }, "2026-12-29");
+    expect(ahead({})).toBe(120000);
+    expect(ahead({ startDate: "2026-01-31" })).toBe(120000);
+    // Um curso de março a julho são cinco mensalidades, não doze.
+    expect(ahead({ startDate: "2027-03-10", endDate: "2027-07-10" })).toBe(50000);
+    expect(ahead({ startDate: "2027-09-10" })).toBe(40000);
+    expect(ahead({ frequency: "yearly", startDate: "2020-10-22" })).toBe(10000);
+    expect(ahead({ endDate: "2026-12-20" })).toBe(0);
+  });
+
+  it("diz quando se repete e até quando vale", () => {
+    const say = (over: Partial<RecurrenceRule>, next = "2027-03-10") => describeSchedule({ frequency: "monthly", startDate: "2027-03-10", endDate: null, ...over }, next);
+    expect(say({})).toBe("todo dia 10");
+    expect(say({ endDate: "2027-07-10" })).toBe("todo dia 10 até 10/07/2027");
+    expect(say({ frequency: "weekly", endDate: "2027-07-10" })).toBe("toda quarta até 10/07/2027");
+    expect(say({ frequency: "quarterly" })).toBe("a cada 3 meses, próximo em 10/03");
+    expect(say({ frequency: "quarterly", endDate: "2027-12-10" })).toBe("a cada 3 meses até 10/12/2027, próximo em 10/03");
   });
 });

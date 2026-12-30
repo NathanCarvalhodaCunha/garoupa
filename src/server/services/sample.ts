@@ -86,7 +86,7 @@ export async function loadSample(ctx: Ctx): Promise<void> {
         .returning();
       for (const date of occurrencesBetween(created, startDate, today)) {
         push({
-          kind: created.kind, description: created.description, date, walletId: created.walletId, categoryId: created.categoryId, method: created.method,
+          kind: rule.kind ?? "expense", description: created.description, date, walletId: created.walletId, categoryId: created.categoryId, method: created.method,
           amount: rule.before && monthOf(date) < thisMonth ? rule.before : rule.amount + (rule.vary ? roll.between(-rule.vary, rule.vary) : 0),
           recurringId: created.id, occurrenceDate: date,
         });

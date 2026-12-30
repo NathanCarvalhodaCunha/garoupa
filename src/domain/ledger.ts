@@ -2,7 +2,7 @@ import type { IsoDate, MonthKey } from "./dates";
 import { invoiceMonthFor, type CardCycle } from "./cards";
 import type { Cents } from "./money";
 import { occurrencesBetween, type RecurrenceRule } from "./recurrence";
-import type { EntryKind, InstallmentRef, LedgerEntry, Method } from "./types";
+import type { EntryKind, FixedKind, InstallmentRef, LedgerEntry, Method } from "./types";
 
 export interface LedgerTransaction {
   id: string;
@@ -21,9 +21,20 @@ export interface LedgerTransaction {
   notes?: string | null;
 }
 
+/** Aplicação que nasceu de um investimento fixo. As avulsas ficam só em Investimentos. */
+export interface LedgerDeposit {
+  id: string;
+  description: string;
+  amount: Cents;
+  date: IsoDate;
+  walletId: string;
+  recurringId: string;
+  occurrenceDate: IsoDate;
+}
+
 export interface LedgerRecurring extends RecurrenceRule {
   id: string;
-  kind: EntryKind;
+  kind: FixedKind;
   description: string;
   amount: Cents;
   walletId: string;
@@ -33,6 +44,21 @@ export interface LedgerRecurring extends RecurrenceRule {
 }
 
 export const occurrenceKey = (recurringId: string, date: IsoDate): string => `${recurringId}:${date}`;
+
+export const depositEntry = ({ id, ...deposit }: LedgerDeposit): LedgerEntry => ({
+  ...deposit,
+  key: id,
+  transactionId: null,
+  depositId: id,
+  kind: "investment",
+  categoryId: null,
+  method: "transfer",
+  status: "done",
+  installment: null,
+  onCard: false,
+  invoiceMonth: null,
+  notes: null,
+});
 
 /**
  * O livro-caixa de um período. É a única fonte de números do sistema:
@@ -44,20 +70,22 @@ export function buildLedger(input: {
   to: IsoDate;
   today: IsoDate;
   transactions: LedgerTransaction[];
+  deposits?: LedgerDeposit[];
   recurring: LedgerRecurring[];
   /** Ocorrências já registradas ou puladas, no formato de `occurrenceKey`. */
   settled: ReadonlySet<string>;
   cards: ReadonlyMap<string, CardCycle>;
 }): LedgerEntry[] {
-  const { from, to, today, transactions, recurring, settled, cards } = input;
+  const { from, to, today, transactions, deposits = [], recurring, settled, cards } = input;
 
-  const entries: LedgerEntry[] = [];
+  const entries = deposits.filter((d) => d.date >= from && d.date <= to).map(depositEntry);
   for (const t of transactions) {
     if (t.date < from || t.date > to) continue;
     const onCard = cards.has(t.walletId);
     entries.push({
       key: t.id,
       transactionId: t.id,
+      depositId: null,
       kind: t.kind,
       description: t.description,
       amount: t.amount,
@@ -85,6 +113,7 @@ export function buildLedger(input: {
       entries.push({
         key,
         transactionId: null,
+        depositId: null,
         kind: rule.kind,
         description: rule.description,
         amount: rule.amount,
@@ -122,7 +151,7 @@ function add(tally: Tally, entry: LedgerEntry): Tally {
   return tally;
 }
 
-export function tally(entries: Iterable<LedgerEntry>, kind: EntryKind): Tally {
+export function tally(entries: Iterable<LedgerEntry>, kind: FixedKind): Tally {
   const result = emptyTally();
   for (const entry of entries) if (entry.kind === kind) add(result, entry);
   return result;
@@ -131,7 +160,7 @@ export function tally(entries: Iterable<LedgerEntry>, kind: EntryKind): Tally {
 /** Totais por categoria, forma de pagamento, conta ou o que for, do maior para o menor. */
 export function tallyBy<K>(
   entries: Iterable<LedgerEntry>,
-  kind: EntryKind,
+  kind: FixedKind,
   keyOf: (entry: LedgerEntry) => K,
 ): Array<Tally & { key: K }> {
   const groups = new Map<K, Tally>();

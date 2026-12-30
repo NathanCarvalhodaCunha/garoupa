@@ -8,6 +8,7 @@ import { Empty, Money, PageHeader, PageSkeleton } from "@/components/ui/basics";
 import { firstDay, lastDay, monthName, monthOf } from "@/domain/dates";
 import { tally } from "@/domain/ledger";
 import { plural } from "@/domain/text";
+import type { LedgerEntry } from "@/domain/types";
 import { getCategories, getNames, getWallets, monthParam, one } from "@/server/page";
 import { loadMonth } from "@/server/services/ledger";
 import { listPending, listTransfers, searchTransactions } from "@/server/services/transactions";
@@ -38,14 +39,18 @@ async function Content({ searchParams }: Pick<PageProps<"/transacoes">, "searchP
     tipo === "transferencias" ? [] : busca ? searchTransactions(ctx, busca) : backlog ? listPending(ctx, lastDay(month)) : loadMonth(ctx, month),
     wantTransfers ? listTransfers(ctx, { walletId: conta, from: firstDay(month), to: lastDay(month) }) : [],
   ]);
+  const kind = tipo === "receitas" ? "income" : "expense";
+  // "A pagar", no círculo do mês, abre os gastos pendentes: o investimento que falta confirmar também vai sair da conta.
+  const leaving = (e: LedgerEntry) => kind === "expense" && values.situacao === "pendentes" && e.kind === "investment";
   const entries = found.filter((e) =>
-    (!tipo || e.kind === (tipo === "receitas" ? "income" : "expense")) &&
-    (!categoria || (categoria === "sem" ? e.categoryId === null : e.categoryId === categoria)) &&
+    (!tipo || e.kind === kind || leaving(e)) &&
+    (!categoria || (categoria === "sem" ? e.categoryId === null && e.kind !== "investment" : e.categoryId === categoria)) &&
     (!conta || e.walletId === conta) &&
     (!values.situacao || (e.status === "pending" && !(e.onCard && e.transactionId))),
   );
   const income = tally(entries, "income").total;
   const expense = tally(entries, "expense").total;
+  const invested = tally(entries, "investment").total;
   const count = entries.length + transfers.length;
   const late = backlog ? entries.filter((e) => e.date <= today).length : 0;
   const filtered = Boolean(busca || tipo || categoria || conta || values.situacao);
@@ -62,9 +67,10 @@ async function Content({ searchParams }: Pick<PageProps<"/transacoes">, "searchP
         ) : (
           <div className="rounded-panel bg-surface px-4 py-4 sm:px-5">
             <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-ink-2">
-              <span>{plural(count, "lançamento", "lançamentos")}{busca && found.length === 200 && " (os mais recentes)"}</span>
+              <span>{plural(count, "lançamento", "lançamentos")}{busca && found.length >= 200 && " (os mais recentes)"}</span>
               {expense > 0 && <span>Gastos <Money value={expense} className="text-ink" /></span>}
               {income > 0 && <span>Receitas <Money value={income} className="text-ink" /></span>}
+              {invested > 0 && <span>Investimentos <Money value={invested} className="text-ink" /></span>}
               {expense > 0 && income > 0 && <span>Diferença <Money value={income - expense} sign className="text-ink" /></span>}
               {late > 1 && <span className="ml-auto"><SettleAll count={late} /></span>}
             </div>

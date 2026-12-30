@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import * as schema from "@/server/db/schema";
 import { listCategories, removeCategory, saveCategory, setBudget } from "@/server/services/categories";
 import { addGoalEntry, deleteGoal, listGoals, saveGoal } from "@/server/services/goals";
-import { addInvestmentEntry, deleteInvestment, listInvestments, saveInvestment } from "@/server/services/investments";
+import { addInvestmentEntry, deleteInvestment, deleteInvestmentEntry, investmentNames, listInvestments, saveInvestment } from "@/server/services/investments";
 import { loadMonth } from "@/server/services/ledger";
 import { getPreferences, resetData } from "@/server/services/preferences";
-import { createRecurring, deleteRecurring, listRecurring, setRecurringPaused } from "@/server/services/recurring";
+import { createRecurring, deleteRecurring, listRecurring, setRecurringPaused, updateRecurring, type RecurringInput } from "@/server/services/recurring";
 import { loadSample } from "@/server/services/sample";
 import {
-  confirmOccurrence, createTransaction, saveTransfer, deleteTransaction, restoreTransactions, searchTransactions, setPaid, updateTransaction,
+  confirmOccurrence, createTransaction, saveTransfer, deleteTransaction, restoreTransactions, searchTransactions, setPaid, unconfirmOccurrence, updateTransaction,
 } from "@/server/services/transactions";
 import { listWallets, removeWallet, saveWallet } from "@/server/services/wallets";
 import { newPerson, testDb } from "./helpers";
@@ -36,15 +36,23 @@ describe("cada pessoa só enxerga e mexe no que é dela", () => {
     const [transactionId] = await createTransaction(ana.ctx, ana.entry(ana.checking, { description: "Segredo da Ana" }));
     const recurringId = await createRecurring(ana.ctx, {
       kind: "expense", description: "Fixo da Ana", amount: 100, walletId: ana.checking, categoryId: null, method: "pix", frequency: "monthly",
-      nextDate: "2026-12-10", endDate: null, autopay: false,
+      nextDate: "2026-12-10", endDate: null, autopay: false, investmentId: null,
     });
     const investmentId = await saveInvestment(ana.ctx, null, { name: "CDB", institution: null, kind: "cdb", indexer: "manual", rate: 0, maturity: null });
+    const saving: RecurringInput = {
+      kind: "investment", description: "", amount: 100, walletId: ana.checking, categoryId: null, method: "transfer", frequency: "monthly",
+      nextDate: "2026-12-10", endDate: null, autopay: false, investmentId,
+    };
+    const savingId = await createRecurring(ana.ctx, saving);
+    const depositId = await confirmOccurrence(ana.ctx, { recurringId: savingId, date: "2026-12-10" });
     const goalId = await saveGoal(ana.ctx, null, { name: "Meta", target: 1000, deadline: null, color: "mico", investmentId: null });
     const before = await countRows(ana.ctx.userId);
     const wallets = await listWallets(ana.ctx);
 
     expect(await loadMonth(beto.ctx, "2026-12")).toEqual([]);
     expect(await searchTransactions(beto.ctx, "segredo")).toEqual([]);
+    expect(await searchTransactions(beto.ctx, "cdb")).toEqual([]);
+    expect(await investmentNames(beto.ctx)).toEqual([]);
     expect(await listRecurring(beto.ctx)).toEqual([]);
     expect(await listGoals(beto.ctx)).toEqual([]);
     expect((await listInvestments(beto.ctx, { fetcher: noRates })).positions).toEqual([]);
@@ -59,6 +67,9 @@ describe("cada pessoa só enxerga e mexe no que é dela", () => {
       () => saveTransfer(beto.ctx, null, { fromWalletId: ana.checking, toWalletId: beto.checking, amount: 1, date: "2026-12-20", description: null, invoiceMonth: null }),
       () => confirmOccurrence(beto.ctx, { recurringId, date: "2026-12-10" }),
       () => setRecurringPaused(beto.ctx, recurringId, true),
+      () => confirmOccurrence(beto.ctx, { recurringId: savingId, date: "2027-01-10" }),
+      () => createRecurring(beto.ctx, { ...saving, walletId: beto.checking }),
+      () => updateRecurring(beto.ctx, savingId, saving),
       () => saveWallet(beto.ctx, ana.checking, card),
       () => removeWallet(beto.ctx, ana.cash),
       () => removeCategory(beto.ctx, ana.category("mercado"), null),
@@ -74,6 +85,9 @@ describe("cada pessoa só enxerga e mexe no que é dela", () => {
     // Estas não reclamam, só não encontram nada.
     await setBudget(beto.ctx, ana.category("mercado"), 1);
     await deleteRecurring(beto.ctx, recurringId);
+    await deleteRecurring(beto.ctx, savingId);
+    await unconfirmOccurrence(beto.ctx, depositId);
+    await deleteInvestmentEntry(beto.ctx, depositId);
     await deleteGoal(beto.ctx, goalId);
     await deleteInvestment(beto.ctx, investmentId);
 
@@ -100,6 +114,13 @@ describe("cada pessoa só enxerga e mexe no que é dela", () => {
         userId: beto.ctx.userId, walletId: ana.checking, kind: "expense", description: "x", amount: 1, date: "2026-12-20", method: "pix",
       }),
     ).rejects.toThrow();
+
+    // O investimento fixo aponta para um investimento da própria pessoa, e só ele aponta.
+    const investmentId = await saveInvestment(ana.ctx, null, { name: "CDB", institution: null, kind: "cdb", indexer: "manual", rate: 0, maturity: null });
+    const rule = { description: "x", amount: 1, method: "transfer", frequency: "monthly", startDate: "2026-12-20" } as const;
+    await expect(db.insert(schema.recurring).values({ ...rule, userId: beto.ctx.userId, walletId: beto.checking, kind: "investment", investmentId })).rejects.toThrow();
+    await expect(db.insert(schema.recurring).values({ ...rule, userId: ana.ctx.userId, walletId: ana.checking, kind: "investment" })).rejects.toThrow();
+    await expect(db.insert(schema.recurring).values({ ...rule, userId: ana.ctx.userId, walletId: ana.checking, kind: "expense", investmentId })).rejects.toThrow();
   });
 });
 

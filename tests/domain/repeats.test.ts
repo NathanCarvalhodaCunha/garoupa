@@ -4,7 +4,7 @@ import type { LedgerEntry } from "@/domain/types";
 
 const today = "2026-12-20";
 const bill = (date: string, amount: number, over: Partial<LedgerEntry> = {}): LedgerEntry => ({
-  key: date, transactionId: date, kind: "expense", description: "Streaming", amount, date, walletId: "cartao", categoryId: "lazer", method: "credit",
+  key: date, transactionId: date, depositId: null, kind: "expense", description: "Streaming", amount, date, walletId: "cartao", categoryId: "lazer", method: "credit",
   status: "done", recurringId: null, occurrenceDate: null, installment: null, onCard: true, invoiceMonth: null, notes: null, ...over,
 });
 const three = [bill("2026-10-12", 3_990), bill("2026-11-12", 3_990), bill("2026-12-12", 3_990)];

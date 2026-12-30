@@ -103,7 +103,7 @@ export const PARTS: Part[] = [
     },
     {
       mark: "novo-fixo", title: "Cadastre os seus",
-      text: "Diga o valor, o próximo vencimento e de quanto em quanto tempo se repete. O que tem data para acabar, como um curso, para sozinho.",
+      text: "Diga o valor, o próximo vencimento e de quanto em quanto tempo se repete. Vale também para o que você investe todo mês. O que tem data para acabar, como um curso, para sozinho.",
     },
   ]),
   screen("/contas", [

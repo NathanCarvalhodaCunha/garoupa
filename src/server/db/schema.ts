@@ -5,7 +5,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { INDEXERS, INVESTMENT_KINDS } from "../../domain/investments";
 import { FREQUENCIES } from "../../domain/recurrence";
-import { METHODS, NOTES, WALLET_KINDS } from "../../domain/types";
+import { FIXED_KINDS, METHODS, NOTES, WALLET_KINDS } from "../../domain/types";
 
 /** Dinheiro no banco também é inteiro, em centavos. */
 const cents = (name: string) => bigint(name, { mode: "number" });
@@ -133,11 +133,12 @@ export const category = pgTable("category", {
   check("category_budget_positive", sql`${t.budget} is null or ${t.budget} > 0`),
 ]);
 
-/** Receitas e gastos fixos. */
+/** Receitas, gastos e investimentos fixos. */
 export const recurring = pgTable("recurring", {
   id: id(),
   userId: ownedByUser(),
-  kind: text("kind", { enum: ["income", "expense"] }).notNull(),
+  kind: text("kind", { enum: FIXED_KINDS }).notNull(),
+  /** Nos investimentos, o nome de onde o dinheiro é aplicado. */
   description: text("description").notNull(),
   amount: cents("amount").notNull(),
   walletId: text("wallet_id").notNull(),
@@ -149,13 +150,17 @@ export const recurring = pgTable("recurring", {
   /** Débito automático: vira transação paga sozinho no dia. */
   autopay: boolean("autopay").notNull().default(false),
   paused: boolean("paused").notNull().default(false),
+  /** Só nos investimentos: onde cada confirmação aplica o dinheiro. */
+  investmentId: text("investment_id"),
   createdAt: createdAt(),
 }, (t) => [
   unique("recurring_owner").on(t.userId, t.id),
   index("recurring_user_idx").on(t.userId),
   foreignKey({ name: "recurring_wallet_fk", columns: [t.userId, t.walletId], foreignColumns: [wallet.userId, wallet.id] }),
   foreignKey({ name: "recurring_category_fk", columns: [t.userId, t.categoryId], foreignColumns: [category.userId, category.id] }),
+  foreignKey({ name: "recurring_investment_fk", columns: [t.userId, t.investmentId], foreignColumns: [investment.userId, investment.id] }),
   check("recurring_amount_positive", sql`${t.amount} > 0`),
+  check("recurring_investment_shape", sql`(${t.kind} = 'investment') = (${t.investmentId} is not null)`),
 ]);
 
 /** Ocorrências que a pessoa decidiu pular ("esse mês não teve"). */
@@ -262,12 +267,18 @@ export const investmentEntry = pgTable("investment_entry", {
   date: date("date", { mode: "string" }).notNull(),
   /** Conta de onde saiu ou para onde voltou o dinheiro. */
   walletId: text("wallet_id"),
+  /** Só nas aplicações que vieram de um investimento fixo. */
+  recurringId: text("recurring_id"),
+  occurrenceDate: date("occurrence_date", { mode: "string" }),
   createdAt: createdAt(),
 }, (t) => [
   index("investment_entry_user_date_idx").on(t.userId, t.date),
+  uniqueIndex("investment_entry_occurrence_unique").on(t.recurringId, t.occurrenceDate),
   foreignKey({ name: "investment_entry_owner_fk", columns: [t.userId, t.investmentId], foreignColumns: [investment.userId, investment.id] }).onDelete("cascade"),
   foreignKey({ name: "investment_entry_wallet_fk", columns: [t.userId, t.walletId], foreignColumns: [wallet.userId, wallet.id] }),
+  foreignKey({ name: "investment_entry_recurring_fk", columns: [t.userId, t.recurringId], foreignColumns: [recurring.userId, recurring.id] }),
   check("investment_entry_amount", sql`${t.amount} > 0 or (${t.kind} = 'valuation' and ${t.amount} = 0)`),
+  check("investment_entry_fixed_shape", sql`${t.recurringId} is null or (${t.kind} = 'deposit' and ${t.walletId} is not null and ${t.occurrenceDate} is not null)`),
 ]);
 
 /** Taxas públicas do Banco Central, iguais para todo mundo. */

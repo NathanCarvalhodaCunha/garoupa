@@ -31,16 +31,22 @@ describe("dois aparelhos ao mesmo tempo", () => {
 
   it("não pagam a mesma conta duas vezes", async () => {
     const p = await newPerson();
-    const rule = { kind: "expense" as const, amount: 9_900, walletId: p.checking, categoryId: null, method: "pix" as const, frequency: "monthly" as const, endDate: null, autopay: false };
+    const rule = { kind: "expense" as const, amount: 9_900, walletId: p.checking, categoryId: null, method: "pix" as const, frequency: "monthly" as const, endDate: null, autopay: false, investmentId: null };
     const id = await createRecurring({ ...p.ctx, today: "2026-12-01" }, { ...rule, description: "Internet", nextDate: "2026-12-10" });
     expect(await outcomes(confirmOccurrence(p.ctx, { recurringId: id, date: "2026-12-10" }), confirmOccurrence(p.ctx, { recurringId: id, date: "2026-12-10" }))).toEqual(ONE_WINS);
     expect(await p.balance(p.checking)).toBe(-9_900);
+
+    const investmentId = await saveInvestment(p.ctx, null, { name: "CDB", institution: null, kind: "cdb", indexer: "manual", rate: 0, maturity: null });
+    const saving = await createRecurring({ ...p.ctx, today: "2026-12-01" }, { ...rule, kind: "investment", description: "", amount: 100, nextDate: "2026-12-11", investmentId });
+    const apply = () => confirmOccurrence(p.ctx, { recurringId: saving, date: "2026-12-11" });
+    expect(await outcomes(apply(), apply())).toEqual(ONE_WINS);
+    expect(await p.balance(p.checking)).toBe(-10_000);
 
     await createRecurring({ ...p.ctx, today: "2026-12-01" }, { ...rule, description: "Luz", nextDate: "2026-12-12" });
     await createTransaction(p.ctx, p.entry(p.checking, { amount: 5_000, date: "2026-12-15", paid: false }));
     await Promise.all([settleAll(p.ctx), settleAll(p.ctx)]);
     expect(await listPending(p.ctx, p.ctx.today)).toEqual([]);
-    expect(await p.balance(p.checking)).toBe(-24_800);
+    expect(await p.balance(p.checking)).toBe(-24_900);
   });
 
   it("não importam o mesmo extrato duas vezes", async () => {

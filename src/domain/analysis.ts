@@ -18,7 +18,8 @@ export function monthlyFlow(entries: Iterable<LedgerEntry>, months: readonly Mon
     const flow = flows.get(monthOf(entry.date));
     if (!flow) continue;
     if (entry.kind === "income") flow.income += entry.amount;
-    else {
+    // O investimento fixo sai da conta, mas não é gasto: aparece no patrimônio.
+    else if (entry.kind === "expense") {
       flow.expense += entry.amount;
       flow[entry.recurringId ? "fixed" : entry.installment ? "installments" : "daily"] += entry.amount;
     }

@@ -54,7 +54,7 @@ export function usePhrase(book: Book) {
       const description = phrase.description || phrase.category?.name || (kind === "income" ? "Receita" : "Gasto");
       if (frequency) {
         return form.save(
-          () => saveRecurring({ id: null, input: { kind, description, amount, walletId, categoryId, method, frequency, nextDate: date, endDate: null, autopay: false } }),
+          () => saveRecurring({ id: null, input: { kind, description, amount, walletId, categoryId, method, frequency, nextDate: date, endDate: null, autopay: false, investmentId: null } }),
           () => { done(); toast(`${description}: fixo salvo`); },
         );
       }

@@ -108,7 +108,7 @@ function Row({ item, accounts, today }: { item: InvestmentView; accounts: Wallet
         open={open === "remove"} onOpenChange={close} title={`Excluir ${item.name}?`} action="Excluir investimento" pending={pending}
         onConfirm={() => run(() => deleteInvestment({ id: item.id }), () => { close(); toast("Investimento excluído"); })}
       >
-        <p>Some junto com as aplicações e os resgates dele, e os saldos das contas voltam ao que eram. Se você só tirou o dinheiro, anote um resgate.</p>
+        <p>Some junto com as aplicações, os resgates e os fixos dele, e os saldos das contas voltam ao que eram. Se você só tirou o dinheiro, anote um resgate.</p>
       </Confirm>
     </li>
   );

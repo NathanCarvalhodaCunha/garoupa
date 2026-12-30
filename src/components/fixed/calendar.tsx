@@ -5,7 +5,7 @@ import { dateIn, dayOf, daysInMonth, relativeDay, weekdayOf, type MonthKey } fro
 import { groupBy } from "@/domain/group";
 import { formatMoney, sum } from "@/domain/money";
 import { capitalize, plural } from "@/domain/text";
-import type { EntryKind, Note } from "@/domain/types";
+import type { FixedKind, Note } from "@/domain/types";
 import { CheckIcon } from "../icons";
 import { cx, tone } from "../ui/basics";
 
@@ -14,12 +14,13 @@ export interface CalendarItem {
   date: string;
   description: string;
   amount: number;
-  kind: EntryKind;
+  kind: FixedKind;
   done: boolean;
   note: Note;
 }
 
 const WEEK = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const DONE: Record<FixedKind, string> = { income: "recebido", expense: "pago", investment: "aplicado" };
 
 /** Folhinha do mês: em que dia o dinheiro sai e entra. */
 export function FixedCalendar({ month, today, items }: { month: MonthKey; today: string; items: CalendarItem[] }) {
@@ -66,7 +67,7 @@ export function FixedCalendar({ month, today, items }: { month: MonthKey; today:
                 <li key={item.key} className="flex items-center gap-2.5 py-1.5">
                   <span aria-hidden style={tone(item.note)} className="size-2.5 rounded-[3px] bg-(--tone)" />
                   <span className="name min-w-0 flex-1">{item.description}</span>
-                  {item.done && <span className="flex items-center gap-1 text-sm text-good"><CheckIcon size={14} weight="bold" aria-hidden />{item.kind === "income" ? "recebido" : "pago"}</span>}
+                  {item.done && <span className="flex items-center gap-1 text-sm text-good"><CheckIcon size={14} weight="bold" aria-hidden />{DONE[item.kind]}</span>}
                   <span className={cx("fig col", item.kind === "income" && "text-accent")}>{item.kind === "income" ? "+" : ""}{formatMoney(item.amount)}</span>
                 </li>
               ))}

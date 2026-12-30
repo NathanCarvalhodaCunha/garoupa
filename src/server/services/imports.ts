@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
+import { and, between, eq, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
 import { invoiceMonthFor, invoicePeriod } from "../../domain/cards";
 import { suggestCategory } from "../../domain/categories";
 import { addDays, maxDate, minDate, type IsoDate, type MonthKey } from "../../domain/dates";
@@ -7,9 +7,10 @@ import type { ImportedRow } from "../../domain/import/types";
 import { occurrencesBetween } from "../../domain/recurrence";
 import type { EntryKind } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
-import { recurring, transaction } from "../db/schema";
+import { inBatches } from "../db/batches";
+import { investment, investmentEntry, recurring, transaction } from "../db/schema";
 import { listCategories } from "./categories";
-import { loadLedger } from "./ledger";
+import { depositOf, loadLedger } from "./ledger";
 import { categoryHistory } from "./transactions";
 import { cardOf, getWallet, invoiceToPay, listWallets } from "./wallets";
 
@@ -29,9 +30,14 @@ export async function previewImport(ctx: Ctx, walletId: string, rows: ImportedRo
   const from = addDays(rows.reduce((min, r) => minDate(min, r.date), rows[0].date), -12);
   const until = addDays(rows.reduce((max, r) => maxDate(max, r.date), rows[0].date), 12);
   const mine = or(eq(transaction.walletId, walletId), eq(transaction.toWalletId, walletId));
-  const [near, keyed, ledger, categories, learned, wallets] = await Promise.all([
+  const [near, keyed, invested, ledger, categories, learned, wallets] = await Promise.all([
     db.select().from(transaction).where(and(eq(transaction.userId, userId), mine, gte(transaction.date, from), lte(transaction.date, until))),
     db.select().from(transaction).where(and(eq(transaction.userId, userId), mine, isNotNull(transaction.importKey), inArray(transaction.importKey, rows.map((r) => r.key)))),
+    db
+      .select({ id: investmentEntry.id, kind: investmentEntry.kind, amount: investmentEntry.amount, date: investmentEntry.date, description: investment.name })
+      .from(investmentEntry)
+      .innerJoin(investment, and(eq(investment.userId, investmentEntry.userId), eq(investment.id, investmentEntry.investmentId)))
+      .where(and(eq(investmentEntry.userId, userId), eq(investmentEntry.walletId, walletId), between(investmentEntry.date, from, until))),
     loadLedger(ctx, from, until),
     listCategories(ctx),
     categoryHistory(ctx),
@@ -41,10 +47,13 @@ export async function previewImport(ctx: Ctx, walletId: string, rows: ImportedRo
     id: t.id, description: t.description, date: t.date, importKey: t.importKey,
     effect: t.kind === "income" || (t.kind === "transfer" && t.toWalletId === walletId) ? t.amount : -t.amount,
   }));
+  // A aplicação já anotada em Investimentos também aparece no extrato: sem isto, entraria de novo como gasto.
+  const moved = invested.map((e) => ({ id: e.id, description: e.description, date: e.date, importKey: null, effect: e.kind === "withdrawal" ? e.amount : -e.amount }));
   const expected = ledger
-    .filter((e) => !e.transactionId && e.recurringId && e.walletId === walletId)
-    .map((e) => ({ recurringId: e.recurringId!, date: e.occurrenceDate ?? e.date, kind: e.kind, description: e.description, amount: e.amount }));
-  const matches = matchRows(rows, known, expected);
+    .filter((e) => !e.transactionId && !e.depositId && e.recurringId && e.walletId === walletId)
+    // Para o banco, aplicar é dinheiro que sai, como num gasto.
+    .map((e) => ({ recurringId: e.recurringId!, date: e.occurrenceDate ?? e.date, kind: e.kind === "investment" ? ("expense" as const) : e.kind, description: e.description, amount: e.amount }));
+  const matches = matchRows(rows, [...known, ...moved], expected);
 
   const cards = wallets.filter((w) => w.card);
   const accounts = wallets.filter((w) => !w.card);
@@ -79,6 +88,7 @@ export async function importRows(ctx: Ctx, walletId: string, rows: ImportRow[], 
   const period = card && invoiceMonth ? invoicePeriod(invoiceMonth, card) : null;
   const payments = new Map<string, MonthKey>();
   const values: Array<typeof transaction.$inferInsert> = [];
+  const deposits: Array<typeof investmentEntry.$inferInsert> = [];
 
   for (const row of rows) {
     const amount = Math.abs(row.amount);
@@ -101,6 +111,10 @@ export async function importRows(ctx: Ctx, walletId: string, rows: ImportRow[], 
     if (row.fixed) {
       const rule = rules.find((r) => r.id === row.fixed!.recurringId);
       if (!rule || rule.walletId !== walletId || occurrencesBetween(rule, row.fixed.date, row.fixed.date).length === 0) throw new UserError("Um dos fixos mudou enquanto você conferia. Abra o arquivo de novo.");
+      if (rule.kind === "investment") {
+        deposits.push(depositOf(rule, row.fixed.date, { amount, date: minDate(date, today) }));
+        continue;
+      }
       values.push({ ...shared, kind: rule.kind, description: rule.description, method: rule.method, categoryId: rule.categoryId, paid: true, date, walletId, invoiceMonth: invoice, recurringId: rule.id, occurrenceDate: row.fixed.date });
       continue;
     }
@@ -117,14 +131,20 @@ export async function importRows(ctx: Ctx, walletId: string, rows: ImportRow[], 
     for (let i = 0; i < values.length; i += 400) {
       saved.push(...(await tx.insert(transaction).values(values.slice(i, i + 400)).onConflictDoNothing().returning({ id: transaction.id })).map((r) => r.id));
     }
+    for (const part of inBatches(deposits)) {
+      saved.push(...(await tx.insert(investmentEntry).values(part).onConflictDoNothing().returning({ id: investmentEntry.id })).map((r) => r.id));
+    }
     return saved;
   });
-  return { ids, repeated: values.length - ids.length };
+  return { ids, repeated: values.length + deposits.length - ids.length };
 }
 
 /** Desfaz uma importação recém-feita. Fixos confirmados por ela voltam a esperar. */
 export async function undoImport({ db, userId }: Ctx, ids: string[]): Promise<number> {
   if (ids.length === 0) return 0;
-  const gone = await db.delete(transaction).where(and(eq(transaction.userId, userId), isNotNull(transaction.importKey), inArray(transaction.id, ids))).returning({ id: transaction.id });
-  return gone.length;
+  return db.transaction(async (tx) => {
+    const gone = await tx.delete(transaction).where(and(eq(transaction.userId, userId), isNotNull(transaction.importKey), inArray(transaction.id, ids))).returning({ id: transaction.id });
+    const back = await tx.delete(investmentEntry).where(and(eq(investmentEntry.userId, userId), isNotNull(investmentEntry.recurringId), inArray(investmentEntry.id, ids))).returning({ id: investmentEntry.id });
+    return gone.length + back.length;
+  });
 }

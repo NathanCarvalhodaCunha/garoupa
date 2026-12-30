@@ -67,7 +67,7 @@ function PlanRow({ plan, names, today }: { plan: InstallmentPlan; names: Names; 
                 onClick={() => openWindow({
                   type: "edit",
                   entry: {
-                    key: next.id, transactionId: next.id, kind: "expense", description: plan.description, amount: next.amount, date: next.date, walletId: plan.walletId,
+                    key: next.id, transactionId: next.id, depositId: null, kind: "expense", description: plan.description, amount: next.amount, date: next.date, walletId: plan.walletId,
                     categoryId: plan.categoryId, method: plan.method, status: "pending", recurringId: null, occurrenceDate: null, onCard: plan.method === "credit", invoiceMonth: next.invoiceMonth, notes: null,
                     installment: { groupId: plan.groupId, number: next.number, count: plan.count },
                   },

@@ -4,7 +4,7 @@ import type { LedgerEntry } from "@/domain/types";
 
 let n = 0;
 const entry = (over: Partial<LedgerEntry>): LedgerEntry => ({
-  key: `k${n++}`, transactionId: "t", kind: "expense", description: "x", amount: 1000, date: "2026-11-10", walletId: "w", categoryId: null, method: "pix",
+  key: `k${n++}`, transactionId: "t", depositId: null, kind: "expense", description: "x", amount: 1000, date: "2026-11-10", walletId: "w", categoryId: null, method: "pix",
   status: "done", recurringId: null, occurrenceDate: null, onCard: false, invoiceMonth: null, notes: null, installment: null, ...over,
 } as LedgerEntry);
 
@@ -16,6 +16,8 @@ describe("fluxo por mês", () => {
     entry({ amount: 8_000, date: "2026-10-13" }),
     entry({ amount: 9_900, date: "2026-12-01" }),
     entry({ amount: 7_700, date: "2025-01-01" }),
+    // Investir não é gastar.
+    entry({ kind: "investment", amount: 60_000, transactionId: null, depositId: "d", recurringId: "cdb", date: "2026-10-20" }),
   ];
   const flows = monthlyFlow(entries, ["2026-10", "2026-11", "2026-12"]);
 

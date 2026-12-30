@@ -3,7 +3,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { INDEXERS, INVESTMENT_KINDS } from "../../domain/investments";
 import { FREQUENCIES } from "../../domain/recurrence";
-import { METHODS, NOTES, WALLET_KINDS } from "../../domain/types";
+import { FIXED_KINDS, METHODS, NOTES, WALLET_KINDS } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { inBatches } from "../db/batches";
 import { causeOf } from "../db/errors";
@@ -12,8 +12,11 @@ import { amount, date, id, signedAmount, snapshot } from "../schemas";
 import { registerDue } from "./ledger";
 import { isUntouched, wipe, type Tx } from "./preferences";
 
-/** Versão do arquivo que `exportJson` escreve. Muda quando uma cópia antiga deixar de servir. */
-export const BACKUP_FORMAT = 1;
+/**
+ * Versão do arquivo que `exportJson` escreve. Sobe quando a cópia ganha algo que um Garoupa
+ * mais antigo não saberia ler. As cópias de versões anteriores continuam servindo aqui.
+ */
+export const BACKUP_FORMAT = 2;
 
 const moment = z.iso.datetime().transform((value) => new Date(value));
 const label = (max: number) => z.string().min(1).max(max);
@@ -26,7 +29,7 @@ const rows = <T extends z.ZodRawShape>(shape: T) => z.array(z.strictObject({ id,
 
 const backup = z.strictObject({
   app: z.literal("Garoupa"),
-  formato: z.literal(BACKUP_FORMAT),
+  formato: z.int().min(1).max(BACKUP_FORMAT),
   valores: z.string(),
   preferencias: z.strictObject({ monthlyLimit: amount.nullable(), note: color, onboarded: z.boolean(), sample: z.boolean(), createdAt: moment }).nullable(),
   contas: rows({
@@ -34,8 +37,10 @@ const backup = z.strictObject({
   }),
   categorias: rows({ name: label(60), kind, icon: z.string().max(20), color, slug: z.string().max(40).nullable(), budget: amount.nullable(), archivedAt: moment.nullable() }),
   fixos: rows({
-    kind, description: label(200), amount, walletId: id, categoryId: id.nullable(), method, frequency: z.enum(FREQUENCIES),
+    kind: z.enum(FIXED_KINDS), description: label(200), amount, walletId: id, categoryId: id.nullable(), method, frequency: z.enum(FREQUENCIES),
     startDate: date, endDate: date.nullable(), autopay: z.boolean(), paused: z.boolean(),
+    // Chegou no formato 2.
+    investmentId: id.nullable().default(null),
   }),
   fixosPulados: z.array(z.strictObject({ recurringId: id, occurrenceDate: date })),
   transacoes: z.array(snapshot.omit({ userId: true }).strict()),
@@ -45,7 +50,11 @@ const backup = z.strictObject({
     name: label(80), institution: z.string().max(60).nullable(), kind: z.enum(INVESTMENT_KINDS), indexer: z.enum(INDEXERS),
     rate: z.number().min(-50).max(1000), maturity: date.nullable(), archivedAt: moment.nullable(),
   }),
-  movimentosDosInvestimentos: rows({ investmentId: id, kind: z.enum(["deposit", "withdrawal", "valuation"]), amount: z.int().min(0), date, walletId: id.nullable() }),
+  movimentosDosInvestimentos: rows({
+    investmentId: id, kind: z.enum(["deposit", "withdrawal", "valuation"]), amount: z.int().min(0), date, walletId: id.nullable(),
+    // Chegaram no formato 2.
+    recurringId: id.nullable().default(null), occurrenceDate: date.nullable().default(null),
+  }),
 });
 
 const damaged = (where?: string) => new UserError(`Esta cópia está incompleta ou foi alterada${where ? ` (em ${where})` : ""}. Nada foi trazido.`);
@@ -122,15 +131,17 @@ export async function restoreBackup(ctx: Ctx, text: string): Promise<Restored> {
       // Pais antes dos filhos, por causa das chaves estrangeiras.
       await insertAll(tx, wallet, copy.contas.map((w) => ({ ...w, userId, id: walletOf(w.id) })));
       await insertAll(tx, category, copy.categorias.map((c) => ({ ...c, userId, id: categoryOf(c.id) })));
-      await insertAll(tx, recurring, copy.fixos.map((r) => ({ ...r, userId, id: ruleOf(r.id), walletId: walletOf(r.walletId), categoryId: categoryOf.maybe(r.categoryId) })));
+      await insertAll(tx, investment, copy.investimentos.map((i) => ({ ...i, userId, id: investmentOf(i.id) })));
+      await insertAll(tx, recurring, copy.fixos.map((r) => ({
+        ...r, userId, id: ruleOf(r.id), walletId: walletOf(r.walletId), categoryId: categoryOf.maybe(r.categoryId), investmentId: investmentOf.maybe(r.investmentId),
+      })));
       await insertAll(tx, recurringSkip, copy.fixosPulados.map((s) => ({ ...s, userId, recurringId: ruleOf(s.recurringId) })));
       await insertAll(tx, transaction, copy.transacoes.map((t) => ({
         ...t, userId, id: entryOf(t.id), walletId: walletOf(t.walletId), toWalletId: walletOf.maybe(t.toWalletId), categoryId: categoryOf.maybe(t.categoryId),
         recurringId: ruleOf.maybe(t.recurringId), installmentGroup: planOf.maybe(t.installmentGroup),
       })));
-      await insertAll(tx, investment, copy.investimentos.map((i) => ({ ...i, userId, id: investmentOf(i.id) })));
       await insertAll(tx, investmentEntry, copy.movimentosDosInvestimentos.map((e) => ({
-        ...e, userId, id: crypto.randomUUID(), investmentId: investmentOf(e.investmentId), walletId: walletOf.maybe(e.walletId),
+        ...e, userId, id: crypto.randomUUID(), investmentId: investmentOf(e.investmentId), walletId: walletOf.maybe(e.walletId), recurringId: ruleOf.maybe(e.recurringId),
       })));
       await insertAll(tx, goal, copy.metas.map((g) => ({ ...g, userId, id: goalOf(g.id), investmentId: investmentOf.maybe(g.investmentId) })));
       await insertAll(tx, goalEntry, copy.movimentosDasMetas.map((e) => ({ ...e, userId, id: crypto.randomUUID(), goalId: goalOf(e.goalId) })));

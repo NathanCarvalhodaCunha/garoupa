@@ -2,11 +2,11 @@ import { addMonths, diffDays, type IsoDate } from "./dates";
 import { groupBy } from "./group";
 import { sum, type Cents } from "./money";
 import { normalize } from "./text";
-import type { EntryKind, LedgerEntry, Method } from "./types";
+import type { FixedKind, LedgerEntry, Method } from "./types";
 
 export interface Repeat {
   key: string;
-  kind: EntryKind;
+  kind: FixedKind;
   description: string;
   amount: Cents;
   walletId: string;

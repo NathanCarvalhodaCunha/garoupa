@@ -2,11 +2,12 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { transaction } from "@/server/db/schema";
 import { exportCsv, exportJson } from "@/server/services/export";
+import { listInvestments, saveInvestment } from "@/server/services/investments";
 import { getPreferences, isUntouched, updatePreferences } from "@/server/services/preferences";
 import { createRecurring } from "@/server/services/recurring";
-import { restoreBackup } from "@/server/services/restore";
+import { BACKUP_FORMAT, restoreBackup } from "@/server/services/restore";
 import { loadSample } from "@/server/services/sample";
-import { createTransaction, saveTransfer, skipOccurrence } from "@/server/services/transactions";
+import { confirmOccurrence, createTransaction, listPending, saveTransfer, skipOccurrence } from "@/server/services/transactions";
 import { listWallets, removeWallet } from "@/server/services/wallets";
 import { newPerson } from "./helpers";
 
@@ -38,6 +39,12 @@ async function busyPerson() {
   await saveTransfer(p.ctx, null, { fromWalletId: checking.id, toWalletId: cash.id, amount: 1_000, date: "2026-12-19", description: null, invoiceMonth: null });
   await removeWallet(p.ctx, cash.id);
   await updatePreferences(p.ctx, { monthlyLimit: 410_000, note: "arara" });
+  const investmentId = await saveInvestment(p.ctx, null, { name: "Poupança do mês", institution: null, kind: "savings", indexer: "manual", rate: 0, maturity: null });
+  const saving = await createRecurring({ ...p.ctx, today: "2026-11-01" }, {
+    kind: "investment", description: "", amount: 12_000, walletId: checking.id, categoryId: null, method: "transfer", frequency: "monthly",
+    nextDate: "2026-11-10", endDate: null, autopay: false, investmentId,
+  });
+  await confirmOccurrence(p.ctx, { recurringId: saving, date: "2026-11-10" });
   return p;
 }
 
@@ -57,6 +64,30 @@ describe("trazer uma cópia de volta", () => {
     const totals = async (p: Person) => (await listWallets(p.ctx, { archived: true })).map((w) => [w.name, w.balance, w.archived]);
     expect(await totals(after)).toEqual(await totals(before));
     expect(await getPreferences(after.ctx)).toMatchObject({ monthlyLimit: 410_000, note: "arara", sample: true });
+  });
+
+  it("traz o investimento fixo com o que já foi aplicado e com o que falta confirmar", async () => {
+    const after = await newPerson("2026-12-20");
+    await restoreBackup(after.ctx, await copyOf(await busyPerson()));
+    const saved = (await listInvestments(after.ctx)).positions.find((p) => p.name === "Poupança do mês")!;
+    expect(saved.position.invested).toBe(12_000);
+    const waiting = (await listPending(after.ctx, "2026-12-31")).filter((e) => e.kind === "investment");
+    expect(waiting).toMatchObject([{ description: "Poupança do mês", date: "2026-12-10" }]);
+    await confirmOccurrence(after.ctx, { recurringId: waiting[0].recurringId!, date: "2026-12-10" });
+    expect((await listInvestments(after.ctx)).positions.find((p) => p.id === saved.id)!.position.invested).toBe(24_000);
+  });
+
+  it("uma cópia feita antes de existir investimento fixo continua servindo", async () => {
+    const source = await newPerson("2026-12-20");
+    await loadSample(source.ctx);
+    const text = await copyOf(source);
+    const old = JSON.parse(text);
+    old.formato = 1;
+    for (const rule of old.fixos) delete rule.investmentId;
+    for (const entry of old.movimentosDosInvestimentos) { delete entry.recurringId; delete entry.occurrenceDate; }
+    const p = await newPerson("2026-12-20");
+    await restoreBackup(p.ctx, JSON.stringify(old));
+    expect(comparable(await copyOf(p))).toEqual(comparable(text));
   });
 
   it("não passa por cima de uma conta em uso", async () => {
@@ -80,7 +111,7 @@ describe("trazer uma cópia de volta", () => {
     const p = await newPerson("2026-12-20");
     const rule = await createRecurring(p.ctx, {
       kind: "expense", description: "Academia", amount: 9_900, walletId: p.checking, categoryId: null, method: "debit",
-      frequency: "weekly", nextDate: "2026-12-14", endDate: null, autopay: true,
+      frequency: "weekly", nextDate: "2026-12-14", endDate: null, autopay: true, investmentId: null,
     });
     await skipOccurrence(p.ctx, rule, "2026-12-28");
     const text = await copyOf(p);
@@ -95,7 +126,7 @@ describe("trazer uma cópia de volta", () => {
     const text = await copyOf(p);
     await expect(restoreBackup(p.ctx, await exportCsv(p.ctx))).rejects.toThrow(/não é uma cópia completa do Garoupa/);
     await expect(restoreBackup(p.ctx, "[]")).rejects.toThrow(/não é uma cópia completa do Garoupa/);
-    await expect(restoreBackup(p.ctx, JSON.stringify({ ...JSON.parse(text), formato: 2 }))).rejects.toThrow(/versão mais nova/);
+    await expect(restoreBackup(p.ctx, JSON.stringify({ ...JSON.parse(text), formato: BACKUP_FORMAT + 1 }))).rejects.toThrow(/versão mais nova/);
   });
 
   it("recusa uma cópia que não fecha e deixa a conta como estava", async () => {
@@ -110,6 +141,8 @@ describe("trazer uma cópia de volta", () => {
       ["valor negativo", (c) => (c.transacoes[0].amount = -1)],
       ["valor quebrado", (c) => (c.transacoes[0].amount = 10.5)],
       ["data impossível", (c) => (c.transacoes[0].date = "2026-02-31")],
+      ["investimento que falta", (c) => (c.investimentos = [])],
+      ["investimento fixo sem investimento", (c) => (c.fixos.find((r: { kind: string }) => r.kind === "investment").investmentId = null)],
       ["cartão sem dia de vencimento", (c) => (c.contas.find((w: { kind: string }) => w.kind === "credit_card").dueDay = null)],
       ["categorias com o mesmo nome", (c) => (c.categorias.find((row: { slug: string }) => row.slug === "lazer").name = "MERCADO")],
       ["transferência sem destino", (c) => (c.transacoes.find((t: { kind: string }) => t.kind === "transfer").toWalletId = null)],

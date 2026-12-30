@@ -16,7 +16,7 @@ export function useEntryActions() {
   return {
     pending,
     pay(entry: LedgerEntry, options: { amount?: number; paidOn?: string; done?: () => void } = {}) {
-      const label = entry.onCard ? "Lançado no cartão" : entry.kind === "income" ? "Recebimento confirmado" : "Pagamento confirmado";
+      const label = entry.onCard ? "Lançado no cartão" : entry.kind === "investment" ? "Aplicação confirmada" : entry.kind === "income" ? "Recebimento confirmado" : "Pagamento confirmado";
       if (entry.transactionId) {
         const id = entry.transactionId;
         return run(() => setPaid({ id, paid: true }), () => {
@@ -33,7 +33,7 @@ export function useEntryActions() {
       );
     },
     reopen(entry: LedgerEntry) {
-      const id = entry.transactionId!;
+      const id = (entry.transactionId ?? entry.depositId)!;
       if (entry.recurringId) run(() => unconfirmOccurrence({ id }), () => toast("Voltou para pendente"));
       else run(() => setPaid({ id, paid: false }), () => undo("Voltou para pendente", () => setPaid({ id, paid: true })));
     },

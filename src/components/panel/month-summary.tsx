@@ -9,7 +9,7 @@ import { AddIncome } from "./add-income";
 
 /** O mês num círculo: a parte sem tinta já foi gasta, e a parte inteira ainda está livre. */
 export function MonthSummary({ outlook, note, today, demo }: {
-  outlook: Omit<Outlook, "expense" | "projected" | "projectedFree">; note: Note; today: IsoDate;
+  outlook: Omit<Outlook, "expense" | "investing" | "projected" | "projectedFree">; note: Note; today: IsoDate;
   /** Na página inicial, sem os caminhos que pedem login. */
   demo?: boolean;
 }) {

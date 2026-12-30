@@ -41,8 +41,8 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
     loadLedger(ctx, dateIn(month, 1), current ? horizon : until), loadHistory(ctx, month), savedInMonth(ctx, month), priceChanges(ctx, month),
   ]);
   const entries = ledger.filter((e) => e.date <= until);
-  // Conta que ficou para trás ainda vai sair do dinheiro deste mês.
-  const late = current ? history.filter((e) => e.kind === "expense" && !e.onCard && isOverdue(e, today)) : [];
+  // Conta ou investimento que ficou para trás ainda vai sair do dinheiro deste mês.
+  const late = current ? history.filter((e) => e.kind !== "income" && !e.onCard && isOverdue(e, today)) : [];
   const outlook = monthOutlook({ month, today, entries: [...late, ...entries], history, limit: prefs.monthlyLimit, saved });
 
   const cards = wallets.filter((w) => w.card);

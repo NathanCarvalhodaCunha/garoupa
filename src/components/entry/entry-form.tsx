@@ -27,7 +27,8 @@ const SAVED: Record<TransactionKind, string> = { expense: "Gasto salvo", income:
 export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Book; draft?: Partial<Draft>; entry?: LedgerEntry; transferId?: string; onDone: () => void }) {
   const { wallets, categories, today } = book;
   const learned = useMemo(() => new Map(book.learned), [book.learned]);
-  const [kind, setKind] = useState<TransactionKind>(entry?.kind ?? draft?.kind ?? "expense");
+  // Investimento nunca chega aqui: ele não é uma transação.
+  const [kind, setKind] = useState<TransactionKind>(entry && entry.kind !== "investment" ? entry.kind : (draft?.kind ?? "expense"));
   const [description, setDescription] = useState(entry?.description ?? draft?.description ?? "");
   const [amount, setAmount] = useState<Cents | null>(entry?.amount ?? draft?.amount ?? null);
   const [date, setDate] = useState(entry?.date ?? draft?.date ?? today);
@@ -87,7 +88,7 @@ export function EntryForm({ book, draft, entry, transferId, onDone }: { book: Bo
     }
     if (repeat === "fixed") {
       return form.save(
-        () => saveRecurring({ id: null, input: { kind, description, amount, walletId: wallet.id, categoryId, method, frequency, nextDate: date, endDate: null, autopay } }),
+        () => saveRecurring({ id: null, input: { kind, description, amount, walletId: wallet.id, categoryId, method, frequency, nextDate: date, endDate: null, autopay, investmentId: null } }),
         () => finish(kind === "income" ? "Receita fixa salva" : "Gasto fixo salvo"),
       );
     }

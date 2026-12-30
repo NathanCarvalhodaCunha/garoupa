@@ -1,6 +1,6 @@
 import { dayOf, daysInMonth, firstDay, monthOf, type IsoDate, type MonthKey } from "./dates";
 import { isVariable, tally, type Tally } from "./ledger";
-import type { Cents } from "./money";
+import { sum, type Cents } from "./money";
 import type { LedgerEntry } from "./types";
 
 export interface Outlook {
@@ -11,7 +11,10 @@ export interface Outlook {
   income: Tally;
   expense: Tally;
   spent: Cents;
+  /** Contas e investimentos fixos que ainda vão sair no mês. */
   upcoming: Cents;
+  /** A parte de `upcoming` que vai para investimentos: ao confirmar, ela passa para `saved`. */
+  investing: Cents;
   saved: Cents;
   /** base − gasto − a pagar − guardado. Negativo quando o mês estourou. */
   free: Cents;
@@ -59,8 +62,10 @@ export function monthOutlook(input: {
   const { month, today, entries, history, limit, saved } = input;
   const income = tally(entries, "income");
   const expense = tally(entries, "expense");
+  // O investimento já confirmado está em `saved`, com as outras aplicações do mês.
+  const investing = tally(entries, "investment").pending;
   const base = limit ?? income.total;
-  const free = base - expense.total - saved;
+  const free = base - expense.total - investing - saved;
 
   const length = daysInMonth(month);
   const current = monthOf(today);
@@ -87,16 +92,35 @@ export function monthOutlook(input: {
     income,
     expense,
     spent: expense.done,
-    upcoming: expense.pending,
+    upcoming: expense.pending + investing,
+    investing,
     saved,
     free,
     daysLeft,
     perDay: daysLeft > 0 ? Math.max(0, Math.floor(free / daysLeft)) : 0,
     pace: Math.round(pace),
     projected,
-    projectedFree: base - projected - saved,
+    projectedFree: base - projected - investing - saved,
     elapsed: weight,
   };
+}
+
+export interface Allocation {
+  /** Soma dos limites das categorias. */
+  planned: Cents;
+  /** Gastos e contas do mês que nenhum limite cobre, inclusive o que passou de um deles. */
+  outside: Cents;
+  saved: Cents;
+  /** O que ainda não tem destino. Negativo quando a soma passa do que há no mês. */
+  left: Cents;
+}
+
+/** Para onde vai o que há no mês: os limites, os gastos fora deles, o que foi guardado e o que ainda vai ser. */
+export function allocateMonth(outlook: Pick<Outlook, "base" | "expense" | "investing" | "saved">, limits: Array<{ budget: Cents; spent: Cents }>): Allocation {
+  const planned = sum(limits.map((l) => l.budget));
+  const outside = outlook.expense.total - sum(limits.map((l) => Math.min(l.spent, l.budget)));
+  const saved = Math.max(0, outlook.saved);
+  return { planned, outside, saved, left: outlook.base - planned - outside - outlook.investing - saved };
 }
 
 export interface MonthParts {
