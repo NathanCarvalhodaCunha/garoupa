@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { loadLedger, loadMonth, priceChanges, registerDue } from "@/server/services/ledger";
+import { usualSpending } from "@/domain/outlook";
+import type { Ctx } from "@/server/context";
+import { loadHistory, loadLedger, loadMonth, priceChanges, registerDue } from "@/server/services/ledger";
 import {
-  createRecurring, deleteRecurring, listRecurring, setRecurringPaused, updateRecurring, type RecurringInput,
+  createRecurring, deleteRecurring, expenseFrequencies, listRecurring, setRecurringPaused, updateRecurring, type RecurringInput,
 } from "@/server/services/recurring";
 import {
-  confirmOccurrence, deleteTransaction, restoreTransactions, skipOccurrence, unconfirmOccurrence, unskipOccurrence,
+  confirmOccurrence, createTransaction, deleteTransaction, restoreTransactions, skipOccurrence, unconfirmOccurrence, unskipOccurrence,
 } from "@/server/services/transactions";
 import { newPerson } from "./helpers";
 
@@ -23,6 +25,27 @@ describe("gastos e receitas fixas", () => {
     await createRecurring(p.ctx, rule(p.checking, { description: "Curso", amount: 40_000, nextDate: "2027-03-10", endDate: "2027-07-10" }));
     const rules = await listRecurring(p.ctx);
     expect(rules.map((r) => [r.description, r.perMonth, r.yearAhead])).toEqual([["Aluguel", 120_000, 1_440_000], ["Curso", 40_000, 200_000]]);
+  });
+
+  it("o que uma categoria costuma custar sai só dos meses que já acabaram", async () => {
+    const p = await newPerson("2026-12-30");
+    const usual = async (ctx: Ctx, month: string) => {
+      const found = usualSpending(await loadHistory(ctx, month), await expenseFrequencies(ctx, month));
+      return ["mercado", "educacao"].map((slug) => found.get(p.category(slug)) ?? null);
+    };
+    for (const [date, amount] of [["2026-10-12", 78_000], ["2026-11-12", 82_000], ["2026-12-12", 30_000]] as const) {
+      await createTransaction(p.ctx, p.entry(p.checking, { date, amount, categoryId: p.category("mercado") }));
+    }
+    await createRecurring(p.ctx, rule(p.checking, { description: "Curso", amount: 25_000, categoryId: p.category("educacao"), nextDate: "2027-02-08", endDate: "2027-07-08", autopay: true }));
+    // Dezembro ainda não acabou, e o curso nem começou: nenhum dos dois entra na conta dos meses futuros.
+    for (const month of ["2026-12", "2027-01", "2027-03", "2028-01"]) expect(await usual(p.ctx, month), month).toEqual([80_000, null]);
+    expect(await usual(p.ctx, "2026-11")).toEqual([78_000, null]);
+
+    // Em março, a única mensalidade paga vale inteira. Em agosto o curso já acabou.
+    const march = p.at("2027-03-10");
+    await registerDue(march);
+    expect((await usual(march, "2027-03"))[1]).toBe(25_000);
+    expect((await usual(march, "2027-08"))[1]).toBeNull();
   });
 
   it("débito automático vira transação paga uma única vez, mesmo rodando várias", async () => {

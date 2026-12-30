@@ -1,6 +1,6 @@
 import { and, between, eq, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import { invoiceMonthFor, type CardCycle } from "../../domain/cards";
-import { firstDay, lastDay, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
+import { firstDay, lastDay, monthOf, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
 import { buildLedger, occurrenceKey, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "../../domain/ledger";
 import { findPriceChanges, type PriceChange } from "../../domain/insights";
 import type { Cents } from "../../domain/money";
@@ -97,9 +97,15 @@ export async function loadLedger(ctx: Ctx, from: IsoDate, to: IsoDate): Promise<
 export const loadMonth = (ctx: Ctx, month: MonthKey): Promise<LedgerEntry[]> =>
   loadLedger(ctx, firstDay(month), lastDay(month));
 
-/** Os três meses anteriores: a base das médias. */
-export const loadHistory = (ctx: Ctx, month: MonthKey): Promise<LedgerEntry[]> =>
-  loadLedger(ctx, firstDay(shiftMonth(month, -3)), lastDay(shiftMonth(month, -1)));
+/**
+ * Os três últimos meses que já acabaram antes de `month`: a base das médias.
+ * Visto de um mês futuro, o atual ainda está pela metade e os próximos só têm os fixos.
+ */
+export const loadHistory = (ctx: Ctx, month: MonthKey): Promise<LedgerEntry[]> => {
+  const current = monthOf(ctx.today);
+  const end = month < current ? month : current;
+  return loadLedger(ctx, firstDay(shiftMonth(end, -3)), lastDay(shiftMonth(end, -1)));
+};
 
 /** Quanto foi guardado no mês: metas e investimentos, já descontadas as retiradas. */
 export async function savedInMonth({ db, userId }: Ctx, month: MonthKey): Promise<Cents> {

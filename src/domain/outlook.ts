@@ -1,6 +1,8 @@
 import { dayOf, daysInMonth, firstDay, monthOf, type IsoDate, type MonthKey } from "./dates";
+import { groupBy } from "./group";
 import { isVariable, tally, type Tally } from "./ledger";
 import { sum, type Cents } from "./money";
+import { monthlyAmount, type Frequency } from "./recurrence";
 import type { LedgerEntry } from "./types";
 
 export interface Outlook {
@@ -121,6 +123,26 @@ export function allocateMonth(outlook: Pick<Outlook, "base" | "expense" | "inves
   const outside = outlook.expense.total - sum(limits.map((l) => Math.min(l.spent, l.budget)));
   const saved = Math.max(0, outlook.saved);
   return { planned, outside, saved, left: outlook.base - planned - outside - outlook.investing - saved };
+}
+
+/**
+ * Quanto cada categoria costuma custar por mês, pelos meses de `history`.
+ * O dia a dia é a média deles. O fixo vale pela própria frequência: dividir por
+ * três a conta que começou no mês passado daria um valor que ela nunca teve.
+ * `fixed` traz a frequência dos que ainda valem; os que já terminaram não contam.
+ */
+export function usualSpending(history: LedgerEntry[], fixed: ReadonlyMap<string, Frequency>): Map<string | null, Cents> {
+  const months = new Set(history.map((e) => monthOf(e.date))).size;
+  const usual = new Map<string | null, number>();
+  for (const [rule, entries] of groupBy(history.filter((e) => e.kind === "expense"), (e) => e.recurringId)) {
+    const frequency = rule === null ? null : fixed.get(rule);
+    if (frequency === undefined) continue;
+    for (const { categoryId, amount } of entries) {
+      const share = frequency ? monthlyAmount(amount, frequency) / entries.length : amount / months;
+      usual.set(categoryId, (usual.get(categoryId) ?? 0) + share);
+    }
+  }
+  return new Map([...usual].map(([categoryId, total]) => [categoryId, Math.round(total)]));
 }
 
 export interface MonthParts {

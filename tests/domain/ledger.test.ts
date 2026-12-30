@@ -3,7 +3,8 @@ import { buildInstallments, invoiceMonthFor, invoicePeriod, invoiceStatus } from
 import { addMonths } from "@/domain/dates";
 import { goalAdvice, planGoal } from "@/domain/goals";
 import { buildLedger, isVariable, tally, tallyBy, type LedgerDeposit, type LedgerRecurring, type LedgerTransaction } from "@/domain/ledger";
-import { allocateMonth, cumulativeSpending, monthOutlook, monthParts } from "@/domain/outlook";
+import { allocateMonth, cumulativeSpending, monthOutlook, monthParts, usualSpending } from "@/domain/outlook";
+import type { Frequency } from "@/domain/recurrence";
 import { METHODS } from "@/domain/types";
 
 const card = { closingDay: 28, dueDay: 5 };
@@ -187,6 +188,44 @@ describe("previsão do mês", () => {
     expect(series[8]).toBe(0);
     expect(series[9]).toBe(80000);
     expect(series[24]).toBe(105000);
+  });
+});
+
+describe("quanto cada categoria costuma custar", () => {
+  const spring = (...transactions: LedgerTransaction[]) =>
+    buildLedger({ from: "2026-09-01", to: "2026-11-30", today: "2026-12-25", transactions, recurring: [], settled: new Set(), cards: new Map() });
+  /** Uma cobrança de um fixo: "fixo:data" serve de id. */
+  const bill = (recurringId: string, date: string, amount: number, categoryId = "contas") => tx({ id: `${recurringId}:${date}`, date, amount, categoryId, recurringId, occurrenceDate: date });
+  const usual = (transactions: LedgerTransaction[], fixed: Record<string, Frequency> = {}) => Object.fromEntries(usualSpending(spring(...transactions), new Map(Object.entries(fixed))));
+
+  it("o dia a dia é a média dos meses, inclusive o que só apareceu uma vez", () => {
+    const market = [["2026-09-12", 78000], ["2026-10-12", 80000], ["2026-11-12", 82000]].map(([date, amount]) => tx({ id: `m${date}`, date: String(date), amount: Number(amount) }));
+    expect(usual([...market, tx({ id: "c", date: "2026-11-22", amount: 9000, categoryId: "lazer" })])).toEqual({ mercado: 80000, lazer: 3000 });
+  });
+
+  it("a conta que começou no mês passado vale inteira", () => {
+    const rent = ["2026-09-10", "2026-10-10", "2026-11-10"].map((date) => bill("aluguel", date, 120000, "moradia"));
+    expect(usual([...rent, bill("academia", "2026-11-12", 9000, "saude")], { aluguel: "monthly", academia: "monthly" })).toEqual({ moradia: 120000, saude: 9000 });
+  });
+
+  it("a frequência diz quanto o fixo pesa no mês", () => {
+    const weekly = ["2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"].map((date) => bill("faxina", date, 10000, "casa"));
+    expect(usual([...weekly, bill("antivirus", "2026-11-20", 24000, "assinaturas")], { faxina: "weekly", antivirus: "yearly" })).toEqual({ casa: 43333, assinaturas: 2000 });
+  });
+
+  it("a conta que muda de valor fica com a média do que veio, somada ao resto da categoria", () => {
+    const light = [bill("luz", "2026-09-15", 13000), bill("luz", "2026-10-15", 15000), bill("luz", "2026-11-15", 14000)];
+    expect(usual([...light, tx({ id: "gas", date: "2026-10-03", amount: 12000, categoryId: "contas" })], { luz: "monthly" })).toEqual({ contas: 18000 });
+  });
+
+  it("o fixo que terminou não soma com o que entrou no lugar", () => {
+    const school = [bill("antigo", "2026-09-08", 30000, "educacao"), bill("novo", "2026-11-08", 25000, "educacao")];
+    expect(usual(school, { novo: "monthly" })).toEqual({ educacao: 25000 });
+  });
+
+  it("receita não entra e quem está começando não tem costume", () => {
+    expect(usual([tx({ id: "sal", kind: "income", amount: 380000, date: "2026-11-05", categoryId: "salario" })])).toEqual({});
+    expect(usual([])).toEqual({});
   });
 });
 

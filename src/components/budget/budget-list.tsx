@@ -15,7 +15,7 @@ import { CategoryForm, RemoveCategoryForm } from "./category-form";
 export interface BudgetRow {
   category: CategoryView;
   spent: Cents;
-  /** Média dos últimos meses. */
+  /** Quanto costuma custar por mês, pelos meses que já acabaram. */
   usual: Cents;
 }
 

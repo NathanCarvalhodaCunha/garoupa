@@ -1,5 +1,5 @@
-import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
-import { addDays, addMonths, type IsoDate } from "../../domain/dates";
+import { and, asc, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import { addDays, addMonths, firstDay, type IsoDate, type MonthKey } from "../../domain/dates";
 import type { FixedDeposits } from "../../domain/goals";
 import type { Cents } from "../../domain/money";
 import { monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, type Frequency } from "../../domain/recurrence";
@@ -88,6 +88,15 @@ export async function listRecurring(ctx: Ctx): Promise<RecurringView[]> {
       yearAhead: yearAhead(rule, ctx.today),
     }))
     .sort((a, b) => Number(a.paused) - Number(b.paused) || (a.nextDate ?? "9999").localeCompare(b.nextDate ?? "9999"));
+}
+
+/** De quanto em quanto tempo vem cada gasto fixo, sem os que terminaram antes de `month`. */
+export async function expenseFrequencies({ db, userId }: Ctx, month: MonthKey): Promise<Map<string, Frequency>> {
+  const rules = await db
+    .select({ id: recurring.id, frequency: recurring.frequency })
+    .from(recurring)
+    .where(and(eq(recurring.userId, userId), eq(recurring.kind, "expense"), or(isNull(recurring.endDate), gte(recurring.endDate, firstDay(month)))));
+  return new Map(rules.map((rule) => [rule.id, rule.frequency]));
 }
 
 /** O que cada investimento ainda vai receber dos fixos que não estão pausados, em até 50 anos. */

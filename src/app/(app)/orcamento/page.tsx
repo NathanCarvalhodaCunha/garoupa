@@ -5,9 +5,10 @@ import { MonthNav } from "@/components/month-nav";
 import { Amount, Empty, Meter, Money, PageHeader, PageSkeleton, Panel } from "@/components/ui/basics";
 import { monthName, monthOf } from "@/domain/dates";
 import { tallyBy } from "@/domain/ledger";
-import { allocateMonth, monthOutlook } from "@/domain/outlook";
+import { allocateMonth, monthOutlook, usualSpending } from "@/domain/outlook";
 import { getCategories, monthParam } from "@/server/page";
 import { loadHistory, loadMonth, savedInMonth } from "@/server/services/ledger";
+import { expenseFrequencies } from "@/server/services/recurring";
 import { getCtx, getPrefs } from "@/server/session";
 
 export const metadata: Metadata = { title: "Orçamento" };
@@ -20,13 +21,14 @@ async function Content({ searchParams }: Pick<PageProps<"/orcamento">, "searchPa
   const ctx = await getCtx();
   const { today } = ctx;
   const month = monthParam((await searchParams).mes, today);
-  const [prefs, categories, entries, history, saved] = await Promise.all([getPrefs(), getCategories(), loadMonth(ctx, month), loadHistory(ctx, month), savedInMonth(ctx, month)]);
+  const [prefs, categories, entries, history, fixed, saved] = await Promise.all([
+    getPrefs(), getCategories(), loadMonth(ctx, month), loadHistory(ctx, month), expenseFrequencies(ctx, month), savedInMonth(ctx, month),
+  ]);
   const outlook = monthOutlook({ month, today, entries, history, limit: prefs.monthlyLimit, saved });
-  const months = Math.max(1, new Set(history.map((e) => monthOf(e.date))).size);
-  const totals = (list: typeof entries, kind: "expense" | "income") => new Map(tallyBy(list, kind, (e) => e.categoryId).map((t) => [t.key, t.total]));
-  const [spent, before, received] = [totals(entries, "expense"), totals(history, "expense"), totals(entries, "income")];
+  const totals = (kind: "expense" | "income") => new Map(tallyBy(entries, kind, (e) => e.categoryId).map((t) => [t.key, t.total]));
+  const [spent, received, usual] = [totals("expense"), totals("income"), usualSpending(history, fixed)];
   const row = (category: (typeof categories)[number]): BudgetRow => ({
-    category, spent: (category.kind === "expense" ? spent : received).get(category.id) ?? 0, usual: Math.round((before.get(category.id) ?? 0) / months),
+    category, spent: (category.kind === "expense" ? spent : received).get(category.id) ?? 0, usual: usual.get(category.id) ?? 0,
   });
   const rows = categories.filter((c) => c.kind === "expense").map(row);
   const limited = rows.filter((r) => r.category.budget).sort((a, b) => b.spent / b.category.budget! - a.spent / a.category.budget!);
