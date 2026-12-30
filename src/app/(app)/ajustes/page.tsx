@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { DataTools, DeleteAccount, LeaveOthers, LookForm, PasswordForm, ProfileForm } from "@/components/settings/account";
@@ -8,8 +7,8 @@ import { PageHeader, PageSkeleton } from "@/components/ui/basics";
 import { relativeDay, todayIn } from "@/domain/dates";
 import { deviceName } from "@/domain/device";
 import { formatMoney } from "@/domain/money";
-import { getAuth } from "@/server/auth";
 import { env } from "@/server/env";
+import { listDevices } from "@/server/services/devices";
 import { isUntouched } from "@/server/services/preferences";
 import { getCtx, getPrefs, getSession, requireUser } from "@/server/session";
 
@@ -29,12 +28,12 @@ const Section = ({ title, about, children, mark }: { title: string; about?: Reac
 async function Content() {
   const ctx = await getCtx();
   const [user, session, prefs, sessions, untouched] = await Promise.all([
-    requireUser(), getSession(), getPrefs(), (await getAuth()).api.listSessions({ headers: await headers() }), isUntouched(ctx),
+    requireUser(), getSession(), getPrefs(), listDevices(ctx), isUntouched(ctx),
   ]);
   const { APP_TIMEZONE } = env();
   // O identificador de cada sessão nunca vai para o navegador.
   const devices = sessions
-    .map((s) => ({ id: s.id, name: deviceName(s.userAgent), current: s.id === session?.session.id, seen: s.updatedAt }))
+    .map((s) => ({ id: s.id, name: deviceName(s.userAgent), current: s.id === session?.session.id, seen: s.seen }))
     .sort((a, b) => Number(b.current) - Number(a.current) || b.seen.getTime() - a.seen.getTime());
 
   return (

@@ -4,6 +4,7 @@ import { allowLogin, createAuth, type Auth } from "@/server/auth";
 import * as schema from "@/server/db/schema";
 import { isPrivateHost, safePath } from "@/server/hosts";
 import { createResetToken, resetTokenWorks } from "@/server/reset";
+import { listDevices } from "@/server/services/devices";
 import { testDb } from "./helpers";
 
 const HOST = "192.168.0.10:3000";
@@ -173,6 +174,26 @@ describe("a pessoa cuida da própria conta", () => {
     expect((await b.call("/update-user", { name: "x".repeat(200) })).status).toBe(400);
     await b.call("/update-user", { name: "Lia", image: "data:image/png;base64,AAAA" });
     expect((await b.call("/get-session")).body.user).toMatchObject({ name: "Lia", image: null });
+  });
+
+  it("a lista de aparelhos aparece mesmo dias depois do login, só com os da pessoa e sem o token", async () => {
+    const { email, id } = await signUp();
+    await browser().call("/sign-in/email", { email, password: PASSWORD });
+    const other = await signUp();
+    const db = await testDb();
+    const day = 24 * 60 * 60_000;
+    vi.setSystemTime(Date.now() + 4 * day);
+    try {
+      const devices = await listDevices({ db, userId: id });
+      expect(devices).toHaveLength(2);
+      expect(Object.keys(devices[0]).sort()).toEqual(["id", "seen", "userAgent"]);
+      expect(await listDevices({ db, userId: other.id })).toHaveLength(1);
+      // Login vencido já não vale, então não é um aparelho conectado.
+      vi.setSystemTime(Date.now() + 27 * day);
+      expect(await listDevices({ db, userId: id })).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("excluir a conta pede a senha e apaga tudo", async () => {
