@@ -1,4 +1,4 @@
-import { eq, ne, or, sql } from "drizzle-orm";
+import { and, eq, ne, or, sql } from "drizzle-orm";
 import { DEFAULT_CATEGORIES } from "../../domain/categories";
 import type { Cents } from "../../domain/money";
 import type { Note } from "../../domain/types";
@@ -62,6 +62,19 @@ export async function isUntouched({ db, userId }: { db: Ctx["db"] | Tx; userId: 
     .from(wallet)
     .where(eq(wallet.userId, userId));
   return changed.wallets <= 2 && changed.balance === 0;
+}
+
+export type FirstStep = "balance" | "fixed" | "entry";
+
+/** O que ainda falta para o Painel ficar útil: dizer o saldo, cadastrar um fixo e anotar algo. */
+export async function missingSteps({ db, userId }: Ctx): Promise<FirstStep[]> {
+  const [balance, fixed, entry] = await Promise.all([
+    db.select({ id: wallet.id }).from(wallet).where(and(eq(wallet.userId, userId), ne(wallet.openingBalance, 0))).limit(1),
+    db.select({ id: recurring.id }).from(recurring).where(eq(recurring.userId, userId)).limit(1),
+    db.select({ id: transaction.id }).from(transaction).where(eq(transaction.userId, userId)).limit(1),
+  ]);
+  const done = { balance, fixed, entry };
+  return (["balance", "fixed", "entry"] as const).filter((step) => done[step].length === 0);
 }
 
 /** Apaga tudo, até as contas e categorias que vieram prontas. Quem chama põe outras no lugar. */

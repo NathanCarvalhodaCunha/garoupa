@@ -3,13 +3,32 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { exportJson } from "@/server/services/export";
-import { finishTutorial, getPreferences, isUntouched, resetData } from "@/server/services/preferences";
+import { finishTutorial, getPreferences, isUntouched, missingSteps, resetData } from "@/server/services/preferences";
+import { createRecurring } from "@/server/services/recurring";
 import { restoreBackup } from "@/server/services/restore";
 import { loadSample, prepareTutorial } from "@/server/services/sample";
 import { createTransaction, searchTransactions } from "@/server/services/transactions";
+import { saveWallet } from "@/server/services/wallets";
 import { newPerson } from "./helpers";
 
 const seen = async (p: Awaited<ReturnType<typeof newPerson>>) => (await getPreferences(p.ctx)).tutorialSeen;
+
+describe("dicas do começo no Painel", () => {
+  it("cada passo sai quando é feito, sem depender da ordem", async () => {
+    const [p, other] = [await newPerson(), await newPerson()];
+    const left = () => missingSteps(p.ctx);
+    expect(await left()).toEqual(["balance", "fixed", "entry"]);
+    await createTransaction(p.ctx, p.entry(p.checking));
+    expect(await left()).toEqual(["balance", "fixed"]);
+    await saveWallet(p.ctx, p.checking, { name: "Conta principal", kind: "checking", color: "garoupa", balance: 150_000, creditLimit: null, closingDay: null, dueDay: null });
+    expect(await left()).toEqual(["fixed"]);
+    await createRecurring(p.ctx, {
+      kind: "expense", description: "Aluguel", amount: 120_000, walletId: p.checking, categoryId: null, method: "pix", frequency: "monthly", nextDate: "2027-01-05", endDate: null, autopay: false, investmentId: null,
+    });
+    expect(await left()).toEqual([]);
+    expect(await missingSteps(other.ctx)).toEqual(["balance", "fixed", "entry"]);
+  });
+});
 
 describe("tutorial do primeiro acesso", () => {
   it("espera toda conta nova, e aparece uma vez só", async () => {

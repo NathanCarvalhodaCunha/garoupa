@@ -17,7 +17,7 @@ import { sum } from "@/domain/money";
 import { cumulativeSpending, monthOutlook } from "@/domain/outlook";
 import { getBook, getCategories, getNames, getWallets, monthParam } from "@/server/page";
 import { loadHistory, loadLedger, priceChanges, savedInMonth } from "@/server/services/ledger";
-import { isUntouched } from "@/server/services/preferences";
+import { isUntouched, missingSteps } from "@/server/services/preferences";
 import { leftBehind } from "@/server/services/transactions";
 import { listInvoices } from "@/server/services/wallets";
 import { getCtx, getPrefs } from "@/server/session";
@@ -59,6 +59,7 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
   const rest = byCategory.slice(top.length);
   const recent = entries.filter((e) => e.status === "done").slice(0, 6);
   const accounts = wallets.filter((w) => !w.card);
+  const steps = prefs.sample || prefs.onboarded ? [] : await missingSteps(ctx);
 
   const insights = current
     ? buildInsights({
@@ -73,7 +74,7 @@ async function Painel({ searchParams }: Pick<PageProps<"/painel">, "searchParams
 
   return (
     <>
-      {prefs.sample ? <SampleNotice /> : !prefs.onboarded && <Welcome untouched={await isUntouched(ctx)} />}
+      {prefs.sample ? <SampleNotice /> : steps.length > 0 && <Welcome steps={steps} untouched={steps.length === 3 && (await isUntouched(ctx))} />}
       <div className="mb-5 grid items-start gap-x-8 gap-y-4 lg:grid-cols-[auto_minmax(0,30rem)] lg:justify-between">
         <MonthNav heading month={month} today={today} path="/painel" />
         {current && <QuickEntry book={book} />}

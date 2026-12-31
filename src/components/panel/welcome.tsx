@@ -3,23 +3,26 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { savePreferences, startOver, startSample } from "@/server/actions/account";
+import type { FirstStep } from "@/server/services/preferences";
 import { openWindow } from "../entry/store";
 import { openTutorial } from "../tutorial/store";
 import { Button, ButtonLink } from "../ui/controls";
 import { Confirm } from "../ui/overlays";
 import { useRun } from "../use-save";
 
-/** Fica no Painel até a pessoa esconder. Quem dá as boas-vindas é o tutorial, no primeiro acesso. */
-export function Welcome({ untouched }: { untouched: boolean }) {
+const LEAD = ["Falta uma coisa para o painel ficar útil.", "Faltam duas coisas para o painel ficar útil. A ordem não importa.", "Três coisas deixam o painel útil. A ordem não importa."];
+
+/** Cada passo sai quando é feito, ou todos se a pessoa esconder. Quem dá as boas-vindas é o tutorial, no primeiro acesso. */
+export function Welcome({ steps, untouched }: { steps: FirstStep[]; untouched: boolean }) {
   const { run, pending } = useRun();
   return (
     <section className="mb-6 rounded-panel bg-surface p-5 sm:p-6">
       <h2 className="text-xl">Por onde começar</h2>
-      <p className="mt-1 max-w-[62ch] text-ink-2">Três coisas deixam o painel útil. A ordem não importa.</p>
+      <p className="mt-1 max-w-[62ch] text-ink-2">{LEAD[steps.length - 1]}</p>
       <ul className="mt-4 grid gap-4 md:grid-cols-3">
-        <li className="flex flex-col items-start gap-2"><p className="font-semibold">Diga quanto tem na conta</p><p className="text-sm text-ink-2">O saldo de hoje, para os números partirem do lugar certo.</p><ButtonLink href="/contas" look="quiet" size="sm" className="mt-auto">Ajustar saldo</ButtonLink></li>
-        <li className="flex flex-col items-start gap-2"><p className="font-semibold">Cadastre o que se repete</p><p className="text-sm text-ink-2">Salário, aluguel, internet, assinaturas.</p><ButtonLink href="/fixos" look="quiet" size="sm" className="mt-auto">Adicionar fixos</ButtonLink></li>
-        <li className="flex flex-col items-start gap-2"><p className="font-semibold">Anote um gasto</p><p className="text-sm text-ink-2">Ou traga o extrato do banco em OFX ou CSV.</p><Button look="quiet" size="sm" className="mt-auto" onClick={() => openWindow({ type: "new" })}>Nova transação</Button></li>
+        {steps.includes("balance") && <li className="flex flex-col items-start gap-2"><p className="font-semibold">Diga quanto tem na conta</p><p className="text-sm text-ink-2">O saldo de hoje, para os números partirem do lugar certo.</p><ButtonLink href="/contas" look="quiet" size="sm" className="mt-auto">Ajustar saldo</ButtonLink></li>}
+        {steps.includes("fixed") && <li className="flex flex-col items-start gap-2"><p className="font-semibold">Cadastre o que se repete</p><p className="text-sm text-ink-2">Salário, aluguel, internet, assinaturas.</p><ButtonLink href="/fixos" look="quiet" size="sm" className="mt-auto">Adicionar fixos</ButtonLink></li>}
+        {steps.includes("entry") && <li className="flex flex-col items-start gap-2"><p className="font-semibold">Anote um gasto</p><p className="text-sm text-ink-2">Ou traga o extrato do banco em OFX ou CSV.</p><Button look="quiet" size="sm" className="mt-auto" onClick={() => openWindow({ type: "new" })}>Nova transação</Button></li>}
       </ul>
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
         {untouched && <Button pending={pending} onClick={() => run(() => startSample({}), () => toast("Exemplo carregado. Mexa à vontade."))}>{pending ? "Preparando…" : "Ver com dados de exemplo"}</Button>}
