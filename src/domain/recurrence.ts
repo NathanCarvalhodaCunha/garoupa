@@ -69,6 +69,8 @@ export function nextOccurrence(rule: RecurrenceRule, date: IsoDate): IsoDate | n
 }
 
 export const yearlyAmount = (amount: Cents, frequency: Frequency): Cents => amount * PER_YEAR[frequency];
+/** Vem todo mês, uma vez ou mais. O resto, como a conta anual, só pesa no mês em que vence. */
+export const isEveryMonth = (frequency: Frequency): boolean => PER_YEAR[frequency] >= 12;
 /** Quanto a regra pesa por mês, em média. */
 export const monthlyAmount = (amount: Cents, frequency: Frequency): Cents =>
   Math.round(yearlyAmount(amount, frequency) / 12);

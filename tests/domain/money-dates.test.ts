@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, addMonths, dateIn, daysInMonth, diffDays, diffMonths, isIsoDate, isMonthKey, relativeDay, shiftMonth, todayIn } from "@/domain/dates";
 import { businessDaysBetween, easter, isBusinessDay } from "@/domain/holidays";
 import { formatCompact, formatMoney, parseMoney, splitCents, sum } from "@/domain/money";
-import { describeSchedule, monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, yearlyAmount, type RecurrenceRule } from "@/domain/recurrence";
+import { describeSchedule, FREQUENCIES, isEveryMonth, monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, yearlyAmount, type RecurrenceRule } from "@/domain/recurrence";
 
 const plain = (text: string) => text.replace(/\u00a0/g, " ");
 
@@ -108,6 +108,10 @@ describe("recorrência", () => {
     expect(nextOccurrence({ frequency: "monthly", startDate: "2026-01-05", endDate: "2026-06-01" }, "2026-12-25")).toBeNull();
     expect(yearlyAmount(4490, "monthly")).toBe(53880);
     expect(monthlyAmount(120000, "yearly")).toBe(10000);
+  });
+
+  it("separa o que vem todo mês do que só vem de tempos em tempos", () => {
+    expect(FREQUENCIES.filter(isEveryMonth)).toEqual(["weekly", "biweekly", "monthly"]);
   });
 
   it("soma os próximos 12 meses contando quando começa e quando acaba", () => {

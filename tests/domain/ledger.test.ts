@@ -232,7 +232,13 @@ describe("quanto cada categoria costuma custar", () => {
 
   it("a frequência diz quanto o fixo pesa no mês", () => {
     const weekly = ["2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"].map((date) => bill("faxina", date, 10000, "casa"));
-    expect(usual([...weekly, bill("antivirus", "2026-11-20", 24000, "assinaturas")], { faxina: "weekly", antivirus: "yearly" })).toEqual({ casa: 43333, assinaturas: 2000 });
+    expect(usual(weekly, { faxina: "weekly" })).toEqual({ casa: 43333 });
+  });
+
+  it("a conta que não vem todo mês fica de fora: ela só pesa no mês dela", () => {
+    const films = ["2026-09-08", "2026-10-08", "2026-11-08"].map((date) => bill("filmes", date, 4000, "assinaturas"));
+    const rare = [bill("antivirus", "2026-11-20", 24000, "assinaturas"), bill("seguro", "2026-10-15", 90000, "transporte"), bill("agua", "2026-09-10", 9000)];
+    expect(usual([...films, ...rare], { filmes: "monthly", antivirus: "yearly", seguro: "semiannual", agua: "bimonthly" })).toEqual({ assinaturas: 4000 });
   });
 
   it("a conta que muda de valor fica com a média do que veio, somada ao resto da categoria", () => {
@@ -264,7 +270,7 @@ describe("metas", () => {
 
   // Guardou R$ 200 em agosto e faltam R$ 2.200. Pela média até aqui, levaria anos.
   const goal = { target: 240_000, today: "2026-12-25", entries: [{ amount: 20_000, date: "2026-08-10" }] };
-  const monthly = (amount: number, count: number) => ({ perMonth: amount, coming: Array.from({ length: count }, (_, i) => ({ amount, date: addMonths("2027-01-10", i) })) });
+  const monthly = (amount: number, count: number) => ({ perMonth: amount, uneven: false, coming: Array.from({ length: count }, (_, i) => ({ amount, date: addMonths("2027-01-10", i) })) });
   const advice = (deadline: string | null, fixed?: ReturnType<typeof monthly>, over = {}) => {
     const input = { ...goal, deadline, fixed, ...over };
     return goalAdvice(planGoal(input), deadline, input.today).replaceAll("\u00a0", " ");
@@ -278,7 +284,7 @@ describe("metas", () => {
     // Se ele acaba antes de completar, não basta: volta a valer o ritmo.
     expect(planGoal({ ...goal, deadline: "2027-12-31", fixed: monthly(20_000, 10) })).toMatchObject({ fixed: null, expectedMonth: "2031-07" });
     // O que venceu e ainda espera a confirmação fecha a meta agora, não no mês que passou.
-    expect(planGoal({ ...goal, deadline: null, fixed: { perMonth: 0, coming: [{ amount: 220_000, date: "2026-11-28" }] } }).expectedMonth).toBe("2026-12");
+    expect(planGoal({ ...goal, deadline: null, fixed: { ...monthly(0, 0), coming: [{ amount: 220_000, date: "2026-11-28" }] } }).expectedMonth).toBe("2026-12");
     expect(planGoal({ ...goal, target: 20_000, deadline: null, fixed: monthly(20_000, 600) })).toMatchObject({ done: true, fixed: null, expectedMonth: null });
   });
 
@@ -295,5 +301,12 @@ describe("metas", () => {
     expect(advice(null, undefined, { entries: [] })).toBe("Faltam R$ 2.400,00.");
     expect(advice("2026-11-30", fixed)).toBe("O prazo era 30/11/2026. Ainda faltam R$ 2.200,00.");
     expect(advice(null, fixed, { target: 15_000 })).toBe("Meta cumprida, com R$ 50,00 de sobra.");
+  });
+
+  it("não promete um valor por mês quando o investimento fixo não vem todo mês", () => {
+    const yearly = { perMonth: 10_000, uneven: true, coming: ["2027-01-10", "2028-01-10"].map((date) => ({ amount: 120_000, date })) };
+    expect(advice("2028-12-31", yearly)).toBe("Com seus investimentos fixos, fecha até janeiro de 2028, dentro do prazo.");
+    expect(advice("2027-06-30", yearly)).toBe("Guarde R$ 314,29 por mês para chegar em junho de 2027. Com seus investimentos fixos, só em janeiro de 2028.");
+    expect(advice(null, yearly)).toBe("Faltam R$ 2.200,00. Com seus investimentos fixos, fecha até janeiro de 2028.");
   });
 });

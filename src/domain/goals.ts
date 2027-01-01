@@ -8,7 +8,10 @@ interface Deposit {
 
 /** O que os investimentos fixos ainda vão colocar num mesmo lugar. */
 export interface FixedDeposits {
+  /** Quanto dão por mês, em média. */
   perMonth: Cents;
+  /** Algum deles não vem todo mês: a média não é o que a pessoa guarda em cada um. */
+  uneven: boolean;
   /** Uma por uma, da mais próxima para a mais distante. */
   coming: Deposit[];
 }
@@ -27,6 +30,8 @@ export interface GoalPlan {
   pace: Cents;
   /** Quanto os investimentos fixos dão por mês, quando eles bastam para fechar a meta. */
   fixed: Cents | null;
+  /** Algum desses investimentos fixos não vem todo mês. */
+  uneven: boolean;
   /** Mês em que a meta fecha: com os investimentos fixos ou, sem eles, se o ritmo continuar. */
   expectedMonth: MonthKey | null;
   late: boolean;
@@ -66,6 +71,7 @@ export function planGoal(input: {
     perMonth,
     pace,
     fixed: last ? fixed!.perMonth : null,
+    uneven: Boolean(last && fixed!.uneven),
     expectedMonth,
     late: !done && deadline !== null && (deadline < today || (expectedMonth !== null && expectedMonth > monthOf(deadline))),
   };
@@ -73,13 +79,13 @@ export function planGoal(input: {
 
 /** Uma frase só: o que fazer agora para chegar lá. */
 export function goalAdvice(plan: GoalPlan, deadline: IsoDate | null, today: IsoDate): string {
-  const { done, saved, target, remaining, perMonth, pace, fixed, expectedMonth, late } = plan;
+  const { done, saved, target, remaining, perMonth, pace, fixed, uneven, expectedMonth, late } = plan;
   if (done) return saved > target ? `Meta cumprida, com ${formatMoney(saved - target)} de sobra.` : "Meta cumprida.";
   if (deadline && deadline < today) return `O prazo era ${formatDate(deadline)}. Ainda faltam ${formatMoney(remaining)}.`;
 
   const soon = expectedMonth && monthName(expectedMonth, today);
   // "Até" porque o rendimento, que não entra na conta, só pode adiantar.
-  const withFixed = fixed !== null && `Com ${formatMoney(fixed)} por mês de investimento fixo,`;
+  const withFixed = fixed !== null && (uneven ? "Com seus investimentos fixos," : `Com ${formatMoney(fixed)} por mês de investimento fixo,`);
   if (deadline && perMonth !== null) {
     if (withFixed && !late) return `${withFixed} fecha até ${soon}, dentro do prazo.`;
     const advice = `Guarde ${formatMoney(perMonth)} por mês para chegar em ${monthName(monthOf(deadline), today)}.`;

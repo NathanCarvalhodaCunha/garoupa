@@ -177,6 +177,13 @@ export function tallyBy<K>(
 export const isOverdue = (entry: LedgerEntry, today: IsoDate): boolean =>
   entry.status === "pending" && entry.date < today;
 
+/**
+ * Só acontece quando a pessoa confirma. O fixo pago sozinho não espera ninguém, a não
+ * ser que ela o tenha devolvido para pendente. `automatic` traz as regras pagas sozinhas.
+ */
+export const needsConfirming = (entry: LedgerEntry, automatic: ReadonlySet<string>): boolean =>
+  entry.status === "pending" && (entry.transactionId !== null || entry.recurringId === null || !automatic.has(entry.recurringId));
+
 /** Gasto do dia a dia: nem fixo, nem parcela. É o que dá para controlar no mês. */
 export const isVariable = (entry: LedgerEntry): boolean =>
   entry.kind === "expense" && !entry.recurringId && !entry.installment;

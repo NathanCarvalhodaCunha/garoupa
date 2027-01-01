@@ -2,7 +2,7 @@ import { and, asc, between, eq, gte, inArray, isNotNull, isNull, or } from "driz
 import { addDays, addMonths, firstDay, type IsoDate, type MonthKey } from "../../domain/dates";
 import type { FixedDeposits } from "../../domain/goals";
 import type { Cents } from "../../domain/money";
-import { monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, type Frequency } from "../../domain/recurrence";
+import { isEveryMonth, monthlyAmount, nextOccurrence, occurrencesBetween, yearAhead, type Frequency } from "../../domain/recurrence";
 import type { FixedKind, Method } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { category, investment, investmentEntry, recurring, recurringSkip, transaction } from "../db/schema";
@@ -43,6 +43,7 @@ export interface RecurringView {
   investmentId: string | null;
   /** Próxima ocorrência que ainda não foi registrada; null quando terminou. */
   nextDate: IsoDate | null;
+  /** Quanto sai ou entra todo mês. Zero no que vem só de tempos em tempos, como a conta anual. */
   perMonth: Cents;
   /** Quanto soma nos próximos 12 meses, contando quando começa e quando acaba. */
   yearAhead: Cents;
@@ -84,7 +85,7 @@ export async function listRecurring(ctx: Ctx): Promise<RecurringView[]> {
       paused: rule.paused,
       investmentId: rule.investmentId,
       nextDate: next.get(rule.id) ?? null,
-      perMonth: monthlyAmount(rule.amount, rule.frequency),
+      perMonth: isEveryMonth(rule.frequency) ? monthlyAmount(rule.amount, rule.frequency) : 0,
       yearAhead: yearAhead(rule, ctx.today),
     }))
     .sort((a, b) => Number(a.paused) - Number(b.paused) || (a.nextDate ?? "9999").localeCompare(b.nextDate ?? "9999"));
@@ -115,6 +116,7 @@ export async function comingDeposits(ctx: Ctx): Promise<Map<string, FixedDeposit
     const others = found.get(investmentId!);
     found.set(investmentId!, {
       perMonth: (others?.perMonth ?? 0) + monthlyAmount(amount, rule.frequency),
+      uneven: (others?.uneven ?? false) || !isEveryMonth(rule.frequency),
       coming: [...(others?.coming ?? []), ...coming].sort((a, b) => a.date.localeCompare(b.date)),
     });
   }

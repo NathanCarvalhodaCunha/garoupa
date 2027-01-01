@@ -47,7 +47,7 @@ export function RuleList({ rules, names, book, investments }: { rules: Recurring
                 </span>
                 <span className="flex flex-wrap justify-between gap-x-3 text-sm text-ink-2">
                   <span>{rule.paused ? "em pausa, " : !rule.nextDate && "terminou, "}{describeSchedule(rule, rule.nextDate)}{rule.autopay && !rule.paused && ", automático"}</span>
-                  {rule.frequency !== "monthly" && <span className="col"><Amount value={rule.perMonth} /> por mês</span>}
+                  {rule.frequency !== "monthly" && rule.perMonth > 0 && <span className="col"><Amount value={rule.perMonth} /> por mês</span>}
                 </span>
               </span>
             </button>

@@ -6,6 +6,7 @@ import { NewRule, RuleList, Suggestions } from "@/components/fixed/rules";
 import { MonthNav } from "@/components/month-nav";
 import { Empty, Meter, Money, PageHeader, PageSkeleton, Panel } from "@/components/ui/basics";
 import { firstDay, lastDay, monthOf, shiftMonth } from "@/domain/dates";
+import { needsConfirming } from "@/domain/ledger";
 import { formatPercent, sum } from "@/domain/money";
 import { findRepeats } from "@/domain/repeats";
 import { getBook, getNames, monthParam } from "@/server/page";
@@ -38,7 +39,8 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
   const entering = sum(inn.map((r) => r.perMonth));
   const investing = sum(applied.map((r) => r.perMonth));
   const share = entering > 0 ? (leaving + investing) / entering : null;
-  const waiting = pending.filter((e) => e.recurringId);
+  const automatic = new Set(rules.filter((r) => r.autopay).map((r) => r.id));
+  const waiting = pending.filter((e) => e.recurringId && needsConfirming(e, automatic));
   const repeats = findRepeats(recent, rules.map((r) => r.description), today);
   const shared = { book, investments };
 
@@ -59,9 +61,9 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
       <PageHeader mark="novo-fixo" title="Fixos"><NewRule {...shared} /></PageHeader>
       <section aria-label="Resumo" data-tutorial="fixos" className="mb-6">
         <dl className="flex flex-wrap gap-x-10 gap-y-3">
-          <div><dt className="text-sm text-ink-2">Saem por mês</dt><dd className="text-2xl"><Money value={leaving} /></dd></div>
-          {investing > 0 && <div><dt className="text-sm text-ink-2">Investidos por mês</dt><dd className="text-2xl"><Money value={investing} /></dd></div>}
-          <div><dt className="text-sm text-ink-2">Entram por mês</dt><dd className="text-2xl"><Money value={entering} /></dd></div>
+          <div><dt className="text-sm text-ink-2">Saem todo mês</dt><dd className="text-2xl"><Money value={leaving} /></dd></div>
+          {investing > 0 && <div><dt className="text-sm text-ink-2">Investidos todo mês</dt><dd className="text-2xl"><Money value={investing} /></dd></div>}
+          <div><dt className="text-sm text-ink-2">Entram todo mês</dt><dd className="text-2xl"><Money value={entering} /></dd></div>
           <div><dt className="text-sm text-ink-2">Nos próximos 12 meses, os gastos fixos somam</dt><dd className="text-2xl"><Money value={sum(out.map((r) => r.yearAhead))} /></dd></div>
         </dl>
         {share !== null && (

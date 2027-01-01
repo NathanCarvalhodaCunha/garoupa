@@ -78,7 +78,9 @@ describe("investimento fixo", () => {
     // Um segundo fixo no mesmo lugar soma, na frequência dele; noutro lugar, não.
     const { frequency, ...weekly } = { ...p.input, nextDate: "2026-12-21", amount: 1_000 };
     const extra = await createRecurring(p.ctx, { ...weekly, frequency: "weekly" });
-    expect(await plan()).toMatchObject({ fixed: 12_000 + 4_333, expectedMonth: "2027-04" });
+    expect(await plan()).toMatchObject({ fixed: 12_000 + 4_333, uneven: false, expectedMonth: "2027-04" });
+    await updateRecurring(p.ctx, extra, { ...weekly, frequency: "yearly" });
+    expect(await plan()).toMatchObject({ uneven: true });
     const other = await saveInvestment(p.ctx, null, { ...CDB, name: "Tesouro" });
     await updateRecurring(p.ctx, extra, { ...weekly, frequency, amount: 90_000, investmentId: other });
     expect(await plan()).toMatchObject({ fixed: 12_000, expectedMonth: "2027-05" });

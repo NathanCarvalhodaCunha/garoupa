@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { monthOf } from "@/domain/dates";
+import { needsConfirming, tally } from "@/domain/ledger";
 import { usualSpending } from "@/domain/outlook";
 import type { Ctx } from "@/server/context";
 import { loadHistory, loadLedger, loadMonth, priceChanges, registerDue } from "@/server/services/ledger";
@@ -7,7 +8,7 @@ import {
   createRecurring, deleteRecurring, expenseFrequencies, listRecurring, recurringCalendar, setRecurringPaused, updateRecurring, type RecurringInput,
 } from "@/server/services/recurring";
 import {
-  confirmOccurrence, createTransaction, deleteTransaction, leftBehind, restoreTransactions, setPaid, skipOccurrence, unconfirmOccurrence, unskipOccurrence,
+  confirmOccurrence, createTransaction, deleteTransaction, leftBehind, listPending, restoreTransactions, setPaid, skipOccurrence, unconfirmOccurrence, unskipOccurrence,
 } from "@/server/services/transactions";
 import { newPerson } from "./helpers";
 
@@ -26,6 +27,16 @@ describe("gastos e receitas fixas", () => {
     await createRecurring(p.ctx, rule(p.checking, { description: "Curso", amount: 40_000, nextDate: "2027-03-10", endDate: "2027-07-10" }));
     const rules = await listRecurring(p.ctx);
     expect(rules.map((r) => [r.description, r.perMonth, r.yearAhead])).toEqual([["Aluguel", 120_000, 1_440_000], ["Curso", 40_000, 200_000]]);
+  });
+
+  it("a conta anual pesa só no mês dela, e inteira", async () => {
+    const p = await newPerson("2027-01-01");
+    await createRecurring(p.ctx, rule(p.checking, { nextDate: "2027-01-10" }));
+    await createRecurring(p.ctx, rule(p.checking, { description: "Antivírus", amount: 24_000, frequency: "yearly", nextDate: "2027-10-22", autopay: true }));
+    expect((await listRecurring(p.ctx)).map((r) => [r.description, r.perMonth, r.yearAhead])).toEqual([["Aluguel", 120_000, 1_440_000], ["Antivírus", 0, 24_000]]);
+    const months = ["2027-09", "2027-10", "2027-11", "2028-10"];
+    const spent = await Promise.all(months.map(async (month) => tally(await loadMonth(p.ctx, month), "expense").total));
+    expect(spent).toEqual([120_000, 144_000, 120_000, 144_000]);
   });
 
   it("o que uma categoria costuma custar sai só dos meses que já acabaram", async () => {
@@ -68,6 +79,21 @@ describe("gastos e receitas fixas", () => {
     await createTransaction(p.ctx, p.entry(p.checking));
     expect(await history("2027-01-20")).toMatchObject({ since: "2026-12-29", late: ["Geladeira", "Água"], months: [] });
     expect(await history("2027-03-20")).toMatchObject({ since: "2026-12-29", months: ["2027-01", "2027-02"] });
+  });
+
+  it("o que é pago sozinho não espera confirmação, a não ser que volte para pendente", async () => {
+    const p = await newPerson("2027-01-01");
+    await createRecurring(p.ctx, rule(p.checking, { nextDate: "2027-01-10" }));
+    const films = await createRecurring(p.ctx, rule(p.checking, { description: "Filmes", amount: 4_000, nextDate: "2027-01-08", autopay: true }));
+    const waiting = async (ctx: Ctx) => (await listPending(ctx, "2027-01-31")).filter((e) => needsConfirming(e, new Set([films]))).map((e) => e.description).sort();
+    expect(await waiting(p.ctx)).toEqual(["Aluguel"]);
+
+    const later = p.at("2027-01-09");
+    await registerDue(later);
+    expect(await waiting(later)).toEqual(["Aluguel"]);
+    const paid = (await loadMonth(later, "2027-01")).find((e) => e.description === "Filmes");
+    await setPaid(later, paid!.transactionId!, false);
+    expect(await waiting(later)).toEqual(["Aluguel", "Filmes"]);
   });
 
   it("débito automático vira transação paga uma única vez, mesmo rodando várias", async () => {
