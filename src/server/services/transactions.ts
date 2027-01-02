@@ -10,6 +10,7 @@ import type { EntryKind, LedgerEntry, Method } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { category, investment, investmentEntry, recurring, recurringSkip, transaction } from "../db/schema";
 import { depositOf, fixedDeposits, loadCards, loadLedger, toLedgerTransaction } from "./ledger";
+import { ensureRoom, withRoom } from "./limits";
 import { cardOf, getWallet, invoiceToPay } from "./wallets";
 
 export interface TransactionInput {
@@ -45,7 +46,7 @@ async function getTransaction({ db, userId }: Ctx, id: string) {
 }
 
 export async function createTransaction(ctx: Ctx, input: TransactionInput): Promise<string[]> {
-  const { db, userId, today } = ctx;
+  const { userId, today } = ctx;
   await checkCategory(ctx, input.categoryId, input.kind);
   const card = cardOf(await getWallet(ctx, input.walletId));
   const count = input.kind === "expense" ? input.installments : 1;
@@ -70,7 +71,7 @@ export async function createTransaction(ctx: Ctx, input: TransactionInput): Prom
     installmentCount: group ? count : null,
     notes: input.notes,
   }));
-  const created = await db.insert(transaction).values(rows).returning({ id: transaction.id });
+  const created = await withRoom(ctx, "transaction", rows.length, (tx) => tx.insert(transaction).values(rows).returning({ id: transaction.id }));
   return created.map((row) => row.id);
 }
 
@@ -148,9 +149,9 @@ export async function deleteTransaction(ctx: Ctx, id: string, scope: DeleteScope
 const restoredId = (userId: string, id: string) => createHash("sha256").update(`${userId}:${id}`).digest("hex").slice(0, 32);
 
 export async function restoreTransactions(ctx: Ctx, rows: TransactionSnapshot[]): Promise<void> {
-  const { db, userId } = ctx;
+  const { userId } = ctx;
   if (rows.length === 0) return;
-  await db.transaction(async (tx) => {
+  await withRoom(ctx, "transaction", rows.length, async (tx) => {
     // O dono vem da sessão, nunca do que o navegador mandou de volta.
     await tx.insert(transaction).values(rows.map((row) => ({ ...row, id: restoredId(userId, row.id), userId, createdAt: new Date(row.createdAt) }))).onConflictDoNothing();
     for (const row of rows) {
@@ -182,12 +183,13 @@ interface Occurrence {
 }
 
 export async function confirmOccurrence(ctx: Ctx, input: Occurrence): Promise<string> {
-  const id = await registerOccurrence(ctx, input);
+  const { kind } = await getRule(ctx, input.recurringId);
+  const id = await withRoom(ctx, kind === "investment" ? "investmentEntry" : "transaction", 1, (tx) => registerOccurrence({ ...ctx, db: tx }, input));
   if (!id) throw new UserError("Esse lançamento já estava confirmado.");
   return id;
 }
 
-/** Nulo quando outra aba ou aparelho confirmou antes. */
+/** Nulo quando outra aba ou aparelho confirmou antes. Quem chama confere se cabe. */
 async function registerOccurrence(ctx: Ctx, input: Occurrence): Promise<string | null> {
   const { db, userId, today } = ctx;
   const rule = await getRule(ctx, input.recurringId);
@@ -251,6 +253,10 @@ export async function settleAll(ctx: Ctx, keys?: string[]): Promise<Settled> {
   const pending = (await listPending(ctx, ctx.today)).filter((entry) => !asked || asked.has(entry.key));
   return ctx.db.transaction(async (tx) => {
     const inside = { ...ctx, db: tx };
+    const expected = pending.filter((entry) => !entry.transactionId);
+    const deposits = expected.filter((entry) => entry.kind === "investment").length;
+    await ensureRoom(inside, "transaction", expected.length - deposits);
+    await ensureRoom(inside, "investmentEntry", deposits);
     const settled: Settled = { paid: [], confirmed: [] };
     for (const entry of pending) {
       if (entry.transactionId) {
@@ -299,7 +305,7 @@ async function unconfirm({ db, userId, today }: Ctx, ids: string[]): Promise<voi
 export async function skipOccurrence(ctx: Ctx, recurringId: string, date: IsoDate): Promise<void> {
   const rule = await getRule(ctx, recurringId);
   if (!isIsoDate(date) || occurrencesBetween(rule, date, date).length === 0) throw new UserError("Essa data não faz parte deste fixo.");
-  await ctx.db.insert(recurringSkip).values({ userId: ctx.userId, recurringId, occurrenceDate: date }).onConflictDoNothing();
+  await withRoom(ctx, "recurringSkip", 1, (tx) => tx.insert(recurringSkip).values({ userId: ctx.userId, recurringId, occurrenceDate: date }).onConflictDoNothing());
 }
 
 export async function unskipOccurrence({ db, userId }: Ctx, recurringId: string, date: IsoDate): Promise<void> {
@@ -354,10 +360,8 @@ export async function saveTransfer(ctx: Ctx, id: string | null, input: TransferI
     await db.update(transaction).set(values).where(and(eq(transaction.userId, userId), eq(transaction.id, current.id)));
     return current.id;
   }
-  const [row] = await db
-    .insert(transaction)
-    .values({ ...values, userId, kind: "transfer", method: "transfer", paid: true })
-    .returning({ id: transaction.id });
+  const [row] = await withRoom(ctx, "transaction", 1, (tx) =>
+    tx.insert(transaction).values({ ...values, userId, kind: "transfer", method: "transfer", paid: true }).returning({ id: transaction.id }));
   return row.id;
 }
 

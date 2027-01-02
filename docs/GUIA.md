@@ -67,6 +67,10 @@ O endereço é descoberto sozinho. Defina `APP_URL` só se quiser escolher um en
 
 Por padrão, quem abrir o endereço pode criar uma conta. Para usar só com as pessoas que já entraram, defina `CADASTROS=fechados` e reinicie.
 
+## Quanto cabe em cada conta
+
+Até 50 mil transações, 10 mil movimentos de investimentos, 10 mil de metas, 200 fixos, 200 categorias, 200 investimentos, 100 contas e 100 metas. São décadas de anotações, e o teto impede que uma pessoa só encha o banco de todas. Para mudar, edite `src/server/services/limits.ts`.
+
 ## Esqueci a senha
 
 Com `SMTP_URL` e `EMAIL_FROM` preenchidos, o link chega por e-mail. Sem eles, quem cuida do servidor gera o link:
@@ -78,7 +82,7 @@ npm run senha -- voce@exemplo.com
 - **Docker:** `docker compose exec app node senha.cjs voce@exemplo.com`
 - **Vercel:** rode `npm run senha` no seu computador, com um `.env` que tenha o `DATABASE_URL` do projeto, `APP_URL` com o endereço do site e qualquer `BETTER_AUTH_SECRET` de 32 caracteres ou mais (não precisa ser o do site). Apague esse `.env` ao terminar, para o `npm run dev` não usar o banco do site.
 
-O link vale por 1 hora e uma vez só.
+O link vale por 1 hora e uma vez só, e os outros links deixam de valer quando a senha muda. Por e-mail, saem até 5 por hora para o mesmo endereço e 100 por dia no total. O comando não tem esse limite.
 
 ### Enviar o link pelo Gmail
 

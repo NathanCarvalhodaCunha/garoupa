@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsv } from "@/domain/import/csv";
+import { parseCsv, readCsv } from "@/domain/import/csv";
 import { exportCsv, exportJson } from "@/server/services/export";
 import { createTransaction, saveTransfer } from "@/server/services/transactions";
 import { newPerson } from "./helpers";
@@ -18,6 +18,16 @@ describe("levar os dados embora", () => {
     const back = parseCsv(csv.replace(/^\ufeff/, ""));
     expect(back.rows.map((r) => [r.date, r.amount])).toEqual([["2026-12-01", -123_456], ["2026-12-02", 5_000], ["2026-12-03", -2_000]]);
     expect(back.skipped).toEqual([]);
+  });
+
+  it("nenhum começo de fórmula passa para a planilha", async () => {
+    const p = await newPerson("2026-12-20");
+    for (const start of ["=", "+", "-", "@", "＝", "＋", "－", "＠", "\t=", "\r=", "\n="]) {
+      await createTransaction(p.ctx, p.entry(p.checking, { description: `${start}1+1`, notes: `${start}2+2` }));
+    }
+    const [, ...lines] = readCsv(await exportCsv(p.ctx), ";");
+    expect(lines).toHaveLength(11);
+    for (const line of lines) expect([line[1], line[11]].map((text) => text[0])).toEqual(["'", "'"]);
   });
 
   it("a cópia completa traz só o que é da pessoa, sem o identificador interno", async () => {

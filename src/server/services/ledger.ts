@@ -10,6 +10,7 @@ import type { LedgerEntry } from "../../domain/types";
 import type { Ctx } from "../context";
 import { inBatches } from "../db/batches";
 import { goalEntry, investment, investmentEntry, recurring, recurringSkip, transaction, wallet } from "../db/schema";
+import { roomLeft } from "./limits";
 import { cardOf } from "./wallets";
 
 type TransactionRow = typeof transaction.$inferSelect;
@@ -171,35 +172,35 @@ export async function registerDue(ctx: Ctx, onlyRule?: string): Promise<number> 
 
   const from = due.reduce((min, rule) => (rule.startDate < min ? rule.startDate : min), today);
   const [settled, cards] = await Promise.all([settledOccurrences(ctx, from, today), loadCards(ctx)]);
-  const payments: Array<typeof transaction.$inferInsert> = [];
-  const deposits: Array<typeof investmentEntry.$inferInsert> = [];
-  for (const rule of due) {
-    const card = cards.get(rule.walletId);
-    for (const date of occurrencesBetween(rule, rule.startDate, today)) {
-      if (settled.has(occurrenceKey(rule.id, date))) continue;
-      if (rule.kind === "investment") {
-        deposits.push(depositOf(rule, date));
-        continue;
-      }
-      payments.push({
-        userId,
-        kind: rule.kind,
-        description: rule.description,
-        amount: rule.amount,
-        date,
-        walletId: rule.walletId,
-        categoryId: rule.categoryId,
-        method: rule.method,
-        paid: true,
-        invoiceMonth: card ? invoiceMonthFor(date, card) : null,
-        recurringId: rule.id,
-        occurrenceDate: date,
-      });
+  const missing = due.flatMap((rule) => occurrencesBetween(rule, rule.startDate, today).filter((date) => !settled.has(occurrenceKey(rule.id, date))).map((date) => ({ rule, date })));
+  if (missing.length === 0) return 0;
+
+  return db.transaction(async (tx) => {
+    // Numa conta cheia entra só o que cabe: isto roda ao abrir o sistema, e abrir não pode falhar.
+    const payments = missing.filter(({ rule }) => rule.kind !== "investment").slice(0, await roomLeft({ db: tx, userId }, "transaction"));
+    const deposits = missing.filter(({ rule }) => rule.kind === "investment").slice(0, await roomLeft({ db: tx, userId }, "investmentEntry"));
+    for (const part of inBatches(payments)) {
+      await tx.insert(transaction).values(part.map(({ rule, date }) => {
+        const card = cards.get(rule.walletId);
+        return {
+          userId,
+          kind: rule.kind as "income" | "expense",
+          description: rule.description,
+          amount: rule.amount,
+          date,
+          walletId: rule.walletId,
+          categoryId: rule.categoryId,
+          method: rule.method,
+          paid: true,
+          invoiceMonth: card ? invoiceMonthFor(date, card) : null,
+          recurringId: rule.id,
+          occurrenceDate: date,
+        };
+      })).onConflictDoNothing();
     }
-  }
-  for (const part of inBatches(payments)) await db.insert(transaction).values(part).onConflictDoNothing();
-  for (const part of inBatches(deposits)) await db.insert(investmentEntry).values(part).onConflictDoNothing();
-  return payments.length + deposits.length;
+    for (const part of inBatches(deposits)) await tx.insert(investmentEntry).values(part.map(({ rule, date }) => depositOf(rule, date))).onConflictDoNothing();
+    return payments.length + deposits.length;
+  });
 }
 
 /** Fixos que neste mês vieram com valor diferente do costume. */

@@ -1,5 +1,4 @@
 import { getAuth } from "@/server/auth";
+import { answerAuth } from "@/server/auth-route";
 
-const handler = async (request: Request) => (await getAuth()).handler(request);
-
-export { handler as GET, handler as POST };
+export const POST = (request: Request) => answerAuth(getAuth, request);

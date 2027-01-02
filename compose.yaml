@@ -7,6 +7,9 @@ services:
       args:
         APP_URL: ${APP_URL:-}
     restart: unless-stopped
+    # O sistema roda sem nenhum poder de administrador, nem dentro do contêiner.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     ports:
       # Atrás de um proxy na mesma máquina, use PORTA=127.0.0.1:3000 no .env.
       - "${PORTA:-3000}:3000"

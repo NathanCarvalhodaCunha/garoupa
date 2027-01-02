@@ -85,8 +85,11 @@ export function Badge({ icon: Glyph, note, size = "md" }: { icon: Icon; note: No
   );
 }
 
+/** O nome vem do banco, onde uma cópia pode ter posto qualquer texto. Até "constructor", que todo objeto tem. */
+const iconOf = (name: string) => CATEGORY_ICONS[Object.hasOwn(CATEGORY_ICONS, name) ? name : "tag"].icon;
+
 export const CategoryBadge = ({ category, size }: { category: { icon: string; color: Note } | null | undefined; size?: "sm" | "md" }) => (
-  <Badge icon={(CATEGORY_ICONS[category?.icon ?? "tag"] ?? CATEGORY_ICONS.tag).icon} note={category?.color ?? "lobo-guara"} size={size} />
+  <Badge icon={iconOf(category?.icon ?? "tag")} note={category?.color ?? "lobo-guara"} size={size} />
 );
 
 /** Investimento fixo, na mesma cor da parte guardada do círculo do mês. */

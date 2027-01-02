@@ -43,6 +43,9 @@ export interface LedgerRecurring extends RecurrenceRule {
   paused: boolean;
 }
 
+/** Um comparador só: o `localeCompare` monta outro a cada troca de idioma, e a lista longa levaria segundos. */
+const byName = new Intl.Collator("pt-BR").compare;
+
 export const occurrenceKey = (recurringId: string, date: IsoDate): string => `${recurringId}:${date}`;
 
 export const depositEntry = ({ id, ...deposit }: LedgerDeposit): LedgerEntry => ({
@@ -132,7 +135,7 @@ export function buildLedger(input: {
     }
   }
 
-  return entries.sort((a, b) => b.date.localeCompare(a.date) || a.description.localeCompare(b.description, "pt-BR"));
+  return entries.sort((a, b) => (a.date === b.date ? byName(a.description, b.description) : a.date < b.date ? 1 : -1));
 }
 
 export interface Tally {

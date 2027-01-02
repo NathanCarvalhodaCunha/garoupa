@@ -1,4 +1,4 @@
-import { addDays, addMonths, dayOf, daysInMonth, diffDays, firstDay, maxDate, minDate, monthOf, shiftMonth, type IsoDate, type MonthKey } from "./dates";
+import { addDays, addMonths, dateIn, dayOf, daysInMonth, diffDays, diffMonths, firstDay, maxDate, minDate, monthOf, monthRange, shiftMonth, type IsoDate, type MonthKey } from "./dates";
 import type { Note } from "./types";
 import { businessDaysBetween, isBusinessDay } from "./holidays";
 import { sum, type Cents } from "./money";
@@ -157,46 +157,95 @@ export const FALLBACK_RATES: Record<RateSeries, number> = { cdi: 0.050788, selic
 interface DailyIndex {
   first: IsoDate;
   end: IsoDate;
-  /** Fator acumulado desde `first` até o começo de cada dia. */
-  at: Map<IsoDate, number>;
-  firstStep: number;
-  lastStep: number;
+  /** A taxa de cada dia desde `first`: zero nos que não são úteis. */
+  values: Float64Array;
+  /** A do último dia útil. */
+  last: number;
+  /** Para cada percentual do índice, o fator acumulado desde `first` até o começo de cada dia. */
+  factors: Map<number, Float64Array>;
 }
-const indexes = new WeakMap<Series, Map<number, DailyIndex>>();
+const indexes = new WeakMap<Series, DailyIndex>();
 
-function dailyIndex(series: Series, share: number): DailyIndex {
-  let byShare = indexes.get(series);
-  if (!byShare) indexes.set(series, (byShare = new Map()));
-  let index = byShare.get(share);
+/** O calendário é percorrido uma vez só: cem investimentos com cem percentuais diferentes usam o mesmo. */
+function dailyIndex(series: Series): DailyIndex {
+  let index = indexes.get(series);
   if (!index) {
     const keys = keysOf(series);
-    const step = (value: number) => 1 + (value / 100) * share;
     const first = keys[0];
     const end = addDays(keys[keys.length - 1], 1);
-    const at = new Map<IsoDate, number>();
+    const values = new Float64Array(diffDays(first, end));
     let last = series.get(first)!;
-    let factor = 1;
-    for (let day = first; day < end; day = addDays(day, 1)) {
-      at.set(day, factor);
-      if (!isBusinessDay(day)) continue;
-      last = series.get(day) ?? last;
-      factor *= step(last);
+    for (let i = 0, day = first; day < end; i++, day = addDays(day, 1)) {
+      if (isBusinessDay(day)) values[i] = last = series.get(day) ?? last;
     }
-    at.set(end, factor);
-    byShare.set(share, (index = { first, end, at, firstStep: step(series.get(first)!), lastStep: step(last) }));
+    indexes.set(series, (index = { first, end, values, last, factors: new Map() }));
   }
   return index;
 }
 
+function factorsFor({ values, factors }: DailyIndex, share: number): Float64Array {
+  let at = factors.get(share);
+  if (!at) {
+    at = new Float64Array(values.length + 1).fill(1);
+    for (let i = 0; i < values.length; i++) at[i + 1] = at[i] * (1 + (values[i] / 100) * share);
+    factors.set(share, at);
+  }
+  return at;
+}
+
 /** Rendimento diário acumulado em [from, to). Fora do período conhecido, repete a taxa da ponta. */
 function dailyIndexFactor(series: Series | undefined, fallback: number, from: IsoDate, to: IsoDate, share: number): number {
-  if (!series || series.size === 0) return (1 + (fallback / 100) * share) ** businessDaysBetween(from, to);
-  const { first, end, at, firstStep, lastStep } = dailyIndex(series, share);
-  const before = firstStep ** businessDaysBetween(from, minDate(to, first));
-  const after = lastStep ** businessDaysBetween(maxDate(from, end), to);
+  const repeat = (value: number, start: IsoDate, stop: IsoDate) => (1 + (value / 100) * share) ** businessDaysBetween(start, stop);
+  if (!series || series.size === 0) return repeat(fallback, from, to);
+  const index = dailyIndex(series);
+  const { first, end } = index;
   const start = maxDate(from, first);
   const stop = minDate(to, end);
-  return before * (start < stop ? at.get(stop)! / at.get(start)! : 1) * after;
+  const at = factorsFor(index, share);
+  const known = start < stop ? at[diffDays(first, stop)] / at[diffDays(first, start)] : 1;
+  return repeat(series.get(first)!, from, minDate(to, first)) * known * repeat(index.last, maxDate(from, end), to);
+}
+
+interface MonthlyIndex {
+  first: MonthKey;
+  /** O fator acumulado desde `first` até o começo de cada mês. */
+  at: number[];
+  firstStep: number;
+  lastStep: number;
+}
+const monthlyIndexes = new WeakMap<Series, Map<number, MonthlyIndex>>();
+
+function monthlyIndex(series: Series, day: number): MonthlyIndex {
+  let byDay = monthlyIndexes.get(series);
+  if (!byDay) monthlyIndexes.set(series, (byDay = new Map()));
+  let index = byDay.get(day);
+  if (!index) {
+    const keys = keysOf(series);
+    const first = monthOf(keys[0]);
+    const last = keys[keys.length - 1];
+    const step = (date: IsoDate) => 1 + lookup(series, date, 0) / 100;
+    const at = [1];
+    for (const month of monthRange(first, diffMonths(first, monthOf(last)) + 1)) at.push(at[at.length - 1] * step(dateIn(month, day)));
+    byDay.set(day, (index = { first, at, firstStep: step(keys[0]), lastStep: step(last) }));
+  }
+  return index;
+}
+
+/** Rendimento de `from` a `to`, mês a mês, com a taxa publicada no dia `day` de cada um. Fora do período conhecido, repete a da ponta. */
+function monthlyIndexFactor(series: Series | undefined, fallback: number, from: MonthKey, to: MonthKey, day: number): number {
+  if (!series || series.size === 0) return (1 + fallback / 100) ** diffMonths(from, to);
+  const { first, at, firstStep, lastStep } = monthlyIndex(series, day);
+  const [start, stop, end] = [diffMonths(first, from), diffMonths(first, to), at.length - 1];
+  const inside = (month: number) => at[Math.min(Math.max(month, 0), end)];
+  return firstStep ** Math.max(0, Math.min(stop, 0) - start) * (inside(stop) / inside(start)) * lastStep ** Math.max(0, stop - Math.max(start, end));
+}
+
+/** Poupança só rende na data de aniversário; dias 29, 30 e 31 contam como dia 1º. */
+const anniversaryOf = (date: IsoDate): IsoDate => (dayOf(date) > 28 ? firstDay(shiftMonth(monthOf(date), 1)) : date);
+/** O mais recente até `to`, para quem faz aniversário no dia de `date`. */
+function lastAnniversary(date: IsoDate, to: IsoDate): IsoDate {
+  const thisMonth = dateIn(monthOf(to), dayOf(date));
+  return thisMonth <= to ? thisMonth : addMonths(thisMonth, -1);
 }
 
 const yearlyFactor = (rate: number, businessDays: number): number => (1 + rate / 100) ** (businessDays / 252);
@@ -215,91 +264,120 @@ export function growthFactor(terms: InvestmentTerms, from: IsoDate, to: IsoDate,
     case "prefixed":
       return yearlyFactor(terms.rate, businessDaysBetween(from, to));
     case "ipca": {
-      let factor = yearlyFactor(terms.rate, businessDaysBetween(from, to));
-      for (let month: MonthKey = monthOf(from); month <= monthOf(to); month = shiftMonth(month, 1)) {
-        const start = firstDay(month);
-        const end = addDays(start, daysInMonth(month));
-        const inside = businessDaysBetween(from > start ? from : start, to < end ? to : end);
-        const whole = businessDaysBetween(start, end);
-        const index = lookup(rates.ipca, start, FALLBACK_RATES.ipca);
-        factor *= (1 + index / 100) ** (inside / whole);
-      }
-      return factor;
+      // Do mês pela metade conta a parte que já passou, em dias úteis.
+      const sinceFirstDay = (date: IsoDate) => {
+        const start = firstDay(monthOf(date));
+        const whole = businessDaysBetween(start, addDays(start, daysInMonth(monthOf(date))));
+        return (1 + lookup(rates.ipca, start, FALLBACK_RATES.ipca) / 100) ** (businessDaysBetween(start, date) / whole);
+      };
+      const months = monthlyIndexFactor(rates.ipca, FALLBACK_RATES.ipca, monthOf(from), monthOf(to), 1);
+      return yearlyFactor(terms.rate, businessDaysBetween(from, to)) * months * (sinceFirstDay(to) / sinceFirstDay(from));
     }
     case "savings": {
-      // Poupança só rende na data de aniversário; dias 29, 30 e 31 contam como dia 1º.
-      let anniversary = dayOf(from) > 28 ? firstDay(shiftMonth(monthOf(from), 1)) : from;
-      let factor = 1;
-      for (let next = addMonths(anniversary, 1); next <= to; next = addMonths(anniversary, 1)) {
-        factor *= 1 + lookup(rates.savings, anniversary, FALLBACK_RATES.savings) / 100;
-        anniversary = next;
-      }
-      return factor;
+      const start = anniversaryOf(from);
+      if (to <= start) return 1;
+      return monthlyIndexFactor(rates.savings, FALLBACK_RATES.savings, monthOf(start), monthOf(lastAnniversary(start, to)), dayOf(start));
     }
     case "manual":
       return 1;
   }
 }
 
+/**
+ * O preço de uma cota, como num fundo. Quem rende é ele, uma vez para todos os lotes: refazer a conta
+ * de cada lote a cada movimento levaria minutos num investimento de muitos anos.
+ */
+interface Quota {
+  price: number;
+  /** Até quando já rendeu. */
+  since: IsoDate;
+  /** Quando rende de novo. Na poupança, só no aniversário. */
+  next: IsoDate;
+}
+
 interface Lot {
   date: IsoDate;
   principal: number;
-  gross: number;
+  units: number;
+  quota: Quota;
 }
+const worth = (lot: Lot): number => lot.units * lot.quota.price;
+
+/** Posição de um investimento em `today`. */
+export const valuePosition = (terms: InvestmentTerms, entries: InvestmentEntry[], today: IsoDate, rates: RateTable): Position =>
+  positionsAt(terms, entries, [today], rates)[0];
 
 /**
- * Posição de um investimento em `today`. Cada aplicação vira um lote com a
- * própria idade; resgates consomem primeiro os lotes mais antigos, que é
- * como os bancos calculam o imposto.
+ * A posição em cada uma das datas, da mais antiga para a mais nova. Cada aplicação vira um lote com a
+ * própria idade; resgates consomem primeiro os lotes mais antigos, que é como os bancos calculam o imposto.
  */
-export function valuePosition(terms: InvestmentTerms, entries: InvestmentEntry[], today: IsoDate, rates: RateTable): Position {
-  const ordered = entries.filter((e) => e.date <= today).sort((a, b) => a.date.localeCompare(b.date) || order(a) - order(b));
+export function positionsAt(terms: InvestmentTerms, entries: InvestmentEntry[], dates: readonly IsoDate[], rates: RateTable): Position[] {
+  const ordered = [...entries].sort((a, b) => a.date.localeCompare(b.date) || order(a) - order(b));
+  const savings = terms.indexer === "savings";
+  const quotas: Quota[] = [];
   let lots: Lot[] = [];
-  let clock: IsoDate | null = null;
 
   const advance = (to: IsoDate) => {
-    if (clock !== null && to > clock) {
-      for (const lot of lots) {
-        // Sempre medido desde a data do lote: na poupança é ela que define o aniversário.
-        lot.gross *= growthFactor(terms, lot.date, to, rates) / growthFactor(terms, lot.date, clock, rates);
-      }
+    for (const quota of quotas) {
+      if (to < quota.next) continue;
+      quota.price *= growthFactor(terms, quota.since, to, rates);
+      quota.since = savings ? lastAnniversary(quota.since, to) : to;
+      quota.next = savings ? addMonths(quota.since, 1) : to;
     }
-    clock = to;
   };
-
-  for (const entry of ordered) {
-    advance(entry.date);
-    if (entry.kind === "deposit") {
-      lots.push({ date: entry.date, principal: entry.amount, gross: entry.amount });
-    } else if (entry.kind === "valuation") {
-      const gross = lots.reduce((total, lot) => total + lot.gross, 0);
-      if (gross > 0) for (const lot of lots) lot.gross *= entry.amount / gross;
-      else if (entry.amount > 0) lots.push({ date: entry.date, principal: 0, gross: entry.amount });
+  const buy = (date: IsoDate, principal: number, gross: number) => {
+    const since = savings ? anniversaryOf(date) : date;
+    let quota = quotas.find((q) => q.since === since);
+    if (!quota) quotas.push((quota = { price: 1, since, next: savings ? addMonths(since, 1) : since }));
+    lots.push({ date, principal, units: gross / quota.price, quota });
+  };
+  const apply = ({ kind, amount, date }: InvestmentEntry) => {
+    if (kind === "deposit") {
+      buy(date, amount, amount);
+    } else if (kind === "valuation") {
+      let gross = 0;
+      for (const lot of lots) gross += worth(lot);
+      if (gross > 0) for (const lot of lots) lot.units *= amount / gross;
+      else if (amount > 0) buy(date, 0, amount);
     } else {
-      let left = entry.amount;
+      let left = amount;
       for (const lot of lots) {
         if (left <= 0) break;
-        const taken = Math.min(lot.gross, left);
-        lot.principal *= lot.gross > 0 ? 1 - taken / lot.gross : 0;
-        lot.gross -= taken;
+        const gross = worth(lot);
+        const taken = Math.min(gross, left);
+        const kept = gross > 0 ? 1 - taken / gross : 0;
+        lot.principal *= kept;
+        lot.units *= kept;
         left -= taken;
       }
-      lots = lots.filter((lot) => lot.gross > 0.5);
+      lots = lots.filter((lot) => worth(lot) > 0.5);
     }
-  }
-  advance(today);
+  };
 
+  let done = 0;
+  return dates.map((today) => {
+    for (; done < ordered.length && ordered[done].date <= today; done++) {
+      advance(ordered[done].date);
+      apply(ordered[done]);
+    }
+    advance(today);
+    return summarize(terms.kind, lots, today);
+  });
+}
+
+function summarize(kind: InvestmentKind, lots: readonly Lot[], today: IsoDate): Position {
   let invested = 0;
   let gross = 0;
   let iof = 0;
   let tax = 0;
   let taxKnown = true;
   for (const lot of lots) {
+    const value = worth(lot);
     invested += lot.principal;
-    gross += lot.gross;
-    const gain = Math.max(0, lot.gross - lot.principal);
-    const lotIof = gain * iofRate(terms.kind, lot.date, today);
-    const rate = incomeTaxRate(terms.kind, lot.date, today);
+    gross += value;
+    const gain = Math.max(0, value - lot.principal);
+    const lotIof = gain * iofRate(kind, lot.date, today);
+    const rate = incomeTaxRate(kind, lot.date, today);
     if (rate === null) taxKnown = false;
     iof += lotIof;
     tax += (gain - lotIof) * (rate ?? 0);

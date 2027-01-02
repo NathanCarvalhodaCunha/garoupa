@@ -1,7 +1,7 @@
 import { and, between, eq, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
 import { invoiceMonthFor, invoicePeriod } from "../../domain/cards";
 import { suggestCategory } from "../../domain/categories";
-import { addDays, maxDate, minDate, type IsoDate, type MonthKey } from "../../domain/dates";
+import { addDays, addMonths, formatDate, maxDate, minDate, type IsoDate, type MonthKey } from "../../domain/dates";
 import { dateInInvoice, looksLikeInvoicePayment, matchRows, type RowMatch } from "../../domain/import/match";
 import type { ImportedRow } from "../../domain/import/types";
 import { occurrencesBetween } from "../../domain/recurrence";
@@ -11,6 +11,7 @@ import { inBatches } from "../db/batches";
 import { investment, investmentEntry, recurring, transaction } from "../db/schema";
 import { listCategories } from "./categories";
 import { depositOf, loadLedger } from "./ledger";
+import { ensureRoom } from "./limits";
 import { categoryHistory } from "./transactions";
 import { cardOf, getWallet, invoiceToPay, listWallets } from "./wallets";
 
@@ -22,13 +23,21 @@ export interface PreviewRow {
   otherWalletId: string | null;
 }
 
+/** Os fixos são procurados em todo o período do arquivo. Sem um limite, duas datas distantes custariam um século deles. */
+const MAX_YEARS = 10;
+
 /** Olha o extrato contra o que já existe, sem gravar nada. */
 export async function previewImport(ctx: Ctx, walletId: string, rows: ImportedRow[]): Promise<PreviewRow[]> {
   const { db, userId } = ctx;
   const wallet = await getWallet(ctx, walletId);
   const onCard = wallet.kind === "credit_card";
-  const from = addDays(rows.reduce((min, r) => minDate(min, r.date), rows[0].date), -12);
-  const until = addDays(rows.reduce((max, r) => maxDate(max, r.date), rows[0].date), 12);
+  const first = rows.reduce((min, r) => minDate(min, r.date), rows[0].date);
+  const last = rows.reduce((max, r) => maxDate(max, r.date), rows[0].date);
+  if (last > addMonths(first, MAX_YEARS * 12)) {
+    throw new UserError(`Este arquivo vai de ${formatDate(first)} a ${formatDate(last)}. Dá para importar até ${MAX_YEARS} anos por vez. Baixe um período menor.`);
+  }
+  const from = addDays(first, -12);
+  const until = addDays(last, 12);
   const mine = or(eq(transaction.walletId, walletId), eq(transaction.toWalletId, walletId));
   const [near, keyed, invested, ledger, categories, learned, wallets] = await Promise.all([
     db.select().from(transaction).where(and(eq(transaction.userId, userId), mine, gte(transaction.date, from), lte(transaction.date, until))),
@@ -127,6 +136,8 @@ export async function importRows(ctx: Ctx, walletId: string, rows: ImportRow[], 
   }
 
   const ids = await db.transaction(async (tx) => {
+    await ensureRoom({ db: tx, userId }, "transaction", values.length);
+    await ensureRoom({ db: tx, userId }, "investmentEntry", deposits.length);
     const saved: string[] = [];
     for (let i = 0; i < values.length; i += 400) {
       saved.push(...(await tx.insert(transaction).values(values.slice(i, i + 400)).onConflictDoNothing().returning({ id: transaction.id })).map((r) => r.id));

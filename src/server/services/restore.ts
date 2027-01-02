@@ -10,7 +10,8 @@ import { causeOf } from "../db/errors";
 import { category, goal, goalEntry, investment, investmentEntry, preferences, recurring, recurringSkip, transaction, wallet } from "../db/schema";
 import { amount, date, id, signedAmount, snapshot } from "../schemas";
 import { registerDue } from "./ledger";
-import { isUntouched, wipe, type Tx } from "./preferences";
+import { describeRoom, ROOM } from "./limits";
+import { isUntouched, takeTurn, wipe, type Tx } from "./preferences";
 
 /**
  * Versão do arquivo que `exportJson` escreve. Sobe quando a cópia ganha algo que um Garoupa
@@ -24,33 +25,34 @@ const kind = z.enum(["income", "expense"]);
 const color = z.enum(NOTES);
 const method = z.enum(METHODS);
 const day = z.int().min(1).max(31).nullable();
+const listOf = <T extends z.ZodType>(what: keyof typeof ROOM, item: T) => z.array(item).max(ROOM[what].most, `Esta cópia tem mais do que cabe numa conta: até ${describeRoom(what)}. Nada foi trazido.`);
 // Coluna que não se conhece faz recusar o arquivo: melhor do que perder um dado sem avisar.
-const rows = <T extends z.ZodRawShape>(shape: T) => z.array(z.strictObject({ id, createdAt: moment, ...shape }));
+const rows = <T extends z.ZodRawShape>(what: keyof typeof ROOM, shape: T) => listOf(what, z.strictObject({ id, createdAt: moment, ...shape }));
 
 const backup = z.strictObject({
   app: z.literal("Garoupa"),
   formato: z.int().min(1).max(BACKUP_FORMAT),
   valores: z.string(),
   preferencias: z.strictObject({ monthlyLimit: amount.nullable(), note: color, onboarded: z.boolean(), sample: z.boolean(), createdAt: moment }).nullable(),
-  contas: rows({
+  contas: rows("wallet", {
     name: label(60), kind: z.enum(WALLET_KINDS), color, openingBalance: z.int(), creditLimit: amount.nullable(), closingDay: day, dueDay: day, archivedAt: moment.nullable(),
   }),
-  categorias: rows({ name: label(60), kind, icon: z.string().max(20), color, slug: z.string().max(40).nullable(), budget: amount.nullable(), archivedAt: moment.nullable() }),
-  fixos: rows({
+  categorias: rows("category", { name: label(60), kind, icon: z.string().max(20), color, slug: z.string().max(40).nullable(), budget: amount.nullable(), archivedAt: moment.nullable() }),
+  fixos: rows("recurring", {
     kind: z.enum(FIXED_KINDS), description: label(200), amount, walletId: id, categoryId: id.nullable(), method, frequency: z.enum(FREQUENCIES),
     startDate: date, endDate: date.nullable(), autopay: z.boolean(), paused: z.boolean(),
     // Chegou no formato 2.
     investmentId: id.nullable().default(null),
   }),
-  fixosPulados: z.array(z.strictObject({ recurringId: id, occurrenceDate: date })),
-  transacoes: z.array(snapshot.omit({ userId: true }).strict()),
-  metas: rows({ name: label(60), target: amount, deadline: date.nullable(), color, investmentId: id.nullable(), archivedAt: moment.nullable() }),
-  movimentosDasMetas: rows({ goalId: id, amount: signedAmount, date }),
-  investimentos: rows({
+  fixosPulados: listOf("recurringSkip", z.strictObject({ recurringId: id, occurrenceDate: date })),
+  transacoes: listOf("transaction", snapshot.omit({ userId: true }).strict()),
+  metas: rows("goal", { name: label(60), target: amount, deadline: date.nullable(), color, investmentId: id.nullable(), archivedAt: moment.nullable() }),
+  movimentosDasMetas: rows("goalEntry", { goalId: id, amount: signedAmount, date }),
+  investimentos: rows("investment", {
     name: label(80), institution: z.string().max(60).nullable(), kind: z.enum(INVESTMENT_KINDS), indexer: z.enum(INDEXERS),
     rate: z.number().min(-50).max(1000), maturity: date.nullable(), archivedAt: moment.nullable(),
   }),
-  movimentosDosInvestimentos: rows({
+  movimentosDosInvestimentos: rows("investmentEntry", {
     investmentId: id, kind: z.enum(["deposit", "withdrawal", "valuation"]), amount: z.int().min(0), date, walletId: id.nullable(),
     // Chegaram no formato 2.
     recurringId: id.nullable().default(null), occurrenceDate: date.nullable().default(null),
@@ -70,7 +72,11 @@ function read(text: string): z.output<typeof backup> {
   if (!head.success) throw new UserError("Este arquivo não é uma cópia completa do Garoupa. Escolha o arquivo .json baixado em Ajustes.");
   if (head.data.formato > BACKUP_FORMAT) throw new UserError("Esta cópia veio de uma versão mais nova do Garoupa. Atualize este aqui antes de trazê-la.");
   const parsed = backup.safeParse(raw);
-  if (!parsed.success) throw damaged(parsed.error.issues[0].path.join("."));
+  if (!parsed.success) {
+    const [{ code, path, message }] = parsed.error.issues;
+    // Lista comprida demais não é defeito do arquivo, e a pessoa precisa saber qual é.
+    throw code === "too_big" && path.length === 1 ? new UserError(message) : damaged(path.join("."));
+  }
   return parsed.data;
 }
 
@@ -118,8 +124,8 @@ export async function restoreBackup(ctx: Ctx, text: string): Promise<Restored> {
 
   try {
     await db.transaction(async (tx) => {
-      // A mesma trava do exemplo: dois envios juntos não se misturam.
-      await tx.select({ id: preferences.userId }).from(preferences).where(eq(preferences.userId, userId)).for("update");
+      // Dois envios juntos não se misturam.
+      await takeTurn(tx, userId);
       if (!(await isUntouched({ db: tx, userId }))) {
         throw new UserError("Esta conta já tem coisas anotadas, e a cópia tomaria o lugar delas. Apague os dados daqui antes, ou use uma conta nova.");
       }

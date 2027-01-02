@@ -17,6 +17,11 @@ export interface Preferences {
 
 export type Tx = Parameters<Parameters<Ctx["db"]["transaction"]>[0]>[0];
 
+/** Um pedido por vez para a mesma pessoa, até a transação do banco acabar. Vem antes de qualquer outra trava, para duas nunca se cruzarem. */
+export async function takeTurn(db: Ctx["db"] | Tx, userId: string): Promise<void> {
+  await db.select({ id: preferences.userId }).from(preferences).where(eq(preferences.userId, userId)).for("update");
+}
+
 async function createDefaults(tx: Tx, userId: string): Promise<void> {
   await tx.insert(category).values(
     DEFAULT_CATEGORIES.map(({ slug, name, kind, icon, color }) => ({ userId, slug, name, kind, icon, color })),
@@ -92,7 +97,11 @@ export async function clearData(tx: Tx, userId: string): Promise<void> {
 }
 
 /** Apaga todos os dados financeiros e volta ao começo. O usuário e a senha continuam. */
-export const resetData = ({ db, userId }: Ctx): Promise<void> => db.transaction((tx) => clearData(tx, userId));
+export const resetData = ({ db, userId }: Ctx): Promise<void> =>
+  db.transaction(async (tx) => {
+    await takeTurn(tx, userId);
+    await clearData(tx, userId);
+  });
 
 /** Marca o tutorial como visto. `clear` tira o exemplo; numa conta sem ele, não apaga nada. */
 export async function finishTutorial(ctx: Ctx, clear: boolean): Promise<void> {

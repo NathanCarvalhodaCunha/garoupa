@@ -8,6 +8,7 @@ import { marketRate, marketRateSync } from "../db/schema";
 const SGS_CODE: Record<RateSeries, number> = { cdi: 12, selic: 11, ipca: 433, savings: 195 };
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const TIMEOUT_MS = 5000;
+const RETRY_MS = 60_000;
 
 const toBr = (date: IsoDate) => `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
 
@@ -41,11 +42,17 @@ export const fetchFromCentralBank: RateFetcher = async (series, from, to) => {
     .filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.date) && Number.isFinite(row.value));
 };
 
-/** Atualiza a série se estiver velha ou não cobrir a data pedida. Falha de rede não derruba a tela. */
-async function refresh(db: Db, series: RateSeries, since: IsoDate, today: IsoDate, fetcher: RateFetcher): Promise<void> {
+/**
+ * Até quando cada pedido que falhou espera antes de ser repetido, para não travar cada página. É um por
+ * pedido porque o de uma pessoa só, como o de quem diz ter aplicado em 1990, não pode parar as taxas de todas.
+ */
+const paused = new Map<string, number>();
+
+/** Atualiza a série se estiver velha ou não cobrir a data pedida. Devolve falso enquanto espera para repetir. */
+async function refresh(db: Db, series: RateSeries, since: IsoDate, today: IsoDate, fetcher: RateFetcher): Promise<boolean> {
   const [sync] = await db.select().from(marketRateSync).where(eq(marketRateSync.series, series));
   const covered = sync && sync.since <= since;
-  if (covered && Date.now() - sync.checkedAt.getTime() < MAX_AGE_MS) return;
+  if (covered && Date.now() - sync.checkedAt.getTime() < MAX_AGE_MS) return true;
 
   let from = since;
   if (covered) {
@@ -53,7 +60,13 @@ async function refresh(db: Db, series: RateSeries, since: IsoDate, today: IsoDat
     // Relê a última semana porque o Banco Central às vezes corrige valores recentes.
     if (last.date) from = series === "ipca" ? addMonths(last.date, -1) : addDays(last.date, -7);
   }
-  const rows = await fetcher(series, from, today);
+  const request = `${series} ${from}`;
+  if (Date.now() < (paused.get(request) ?? 0)) return false;
+  const rows = await fetcher(series, from, today).catch((error: unknown) => {
+    paused.set(request, Date.now() + RETRY_MS);
+    throw error;
+  });
+  paused.delete(request);
   const unique = [...new Map(rows.map((row) => [row.date, { series, ...row }])).values()];
   for (let i = 0; i < unique.length; i += 1000) {
     await db
@@ -63,11 +76,10 @@ async function refresh(db: Db, series: RateSeries, since: IsoDate, today: IsoDat
   }
   const values = { since: covered ? sync.since : since, checkedAt: new Date() };
   await db.insert(marketRateSync).values({ series, ...values }).onConflictDoUpdate({ target: marketRateSync.series, set: values });
+  return true;
 }
 
-/** Depois de uma falha, espera um pouco antes de tentar de novo, para não travar cada página. */
-let retryAfter = 0;
-
+/** As taxas pedidas, atualizadas quando dá. Falha de rede não derruba a tela. */
 export async function loadRates(
   db: Db,
   needs: Partial<Record<RateSeries, IsoDate>>,
@@ -77,17 +89,11 @@ export async function loadRates(
   const wanted = Object.entries(needs).map(
     ([series, since]) => [series as RateSeries, firstDay(monthOf(since))] as const,
   );
-  let updated = true;
-  if (Date.now() >= retryAfter) {
-    const results = await Promise.allSettled(wanted.map(([series, since]) => refresh(db, series, since, today, fetcher)));
-    const failure = results.find((r) => r.status === "rejected");
-    if (failure) {
-      // A tela segue com as taxas guardadas. Sem este registro, ninguém saberia por que elas pararam.
-      console.error("As taxas do Banco Central não foram atualizadas:", failure.reason);
-      updated = false;
-      retryAfter = Date.now() + 60_000;
-    }
-  } else updated = false;
+  const results = await Promise.allSettled(wanted.map(([series, since]) => refresh(db, series, since, today, fetcher)));
+  const failure = results.find((r) => r.status === "rejected");
+  // A tela segue com as taxas guardadas. Sem este registro, ninguém saberia por que elas pararam.
+  if (failure) console.error("As taxas do Banco Central não foram atualizadas:", failure.reason);
+  const updated = results.every((r) => r.status === "fulfilled" && r.value);
 
   const rates: RateTable = {};
   for (const [series, since] of wanted) {

@@ -12,7 +12,7 @@ export interface FixedDeposits {
   perMonth: Cents;
   /** Algum deles não vem todo mês: a média não é o que a pessoa guarda em cada um. */
   uneven: boolean;
-  /** Uma por uma, da mais próxima para a mais distante. */
+  /** Quanto entra em cada dia, do mais próximo para o mais distante. */
   coming: Deposit[];
 }
 

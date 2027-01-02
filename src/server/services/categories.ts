@@ -3,6 +3,7 @@ import type { Cents } from "../../domain/money";
 import type { EntryKind, Note } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { category, recurring, transaction } from "../db/schema";
+import { withRoom } from "./limits";
 
 export interface CategoryView {
   id: string;
@@ -65,7 +66,7 @@ export async function saveCategory(ctx: Ctx, id: string | null, input: CategoryI
     if (!updated.length) throw new UserError("Essa categoria não existe mais.");
     return id;
   }
-  const [row] = await db.insert(category).values({ ...values, kind: input.kind, userId }).onConflictDoNothing().returning({ id: category.id });
+  const [row] = await withRoom(ctx, "category", 1, (tx) => tx.insert(category).values({ ...values, kind: input.kind, userId }).onConflictDoNothing().returning({ id: category.id }));
   if (!row) throw new UserError("Já existe uma categoria com esse nome.", "name");
   return row.id;
 }

@@ -107,6 +107,13 @@ describe("importar extrato", () => {
     expect((await searchTransactions(p.ctx, "loja")).map((e) => e.date)).toEqual(["2026-12-14"]);
   });
 
+  it("recusa um arquivo que cobre mais de dez anos e diz quais são as datas", async () => {
+    const p = await newPerson("2026-12-20");
+    const preview = (from: string) => previewImport(p.ctx, p.checking, [line("PADARIA", -500, "2026-12-10"), line("MERCADO", -900, from)]);
+    expect(await preview("2016-12-10")).toHaveLength(2);
+    await expect(preview("2016-12-09")).rejects.toThrow("Este arquivo vai de 09/12/2016 a 10/12/2026. Dá para importar até 10 anos por vez.");
+  });
+
   it("não importa na conta de outra pessoa nem usa a categoria dela", async () => {
     const [ana, beto] = [await newPerson(), await newPerson()];
     await expect(importRows(beto.ctx, ana.checking, [line("X", -100, "2026-12-01")], null)).rejects.toThrow();

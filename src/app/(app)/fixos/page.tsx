@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { EntryList } from "@/components/entry/entry-list";
+import { WaitingEntries } from "@/components/entry/entries";
 import { FixedCalendar } from "@/components/fixed/calendar";
 import { NewRule, RuleList, Suggestions } from "@/components/fixed/rules";
 import { MonthNav } from "@/components/month-nav";
@@ -89,7 +89,7 @@ async function Content({ searchParams }: Pick<PageProps<"/fixos">, "searchParams
           <Suggestions repeats={repeats} names={names} {...shared} />
         </div>
         <div className="min-w-0 space-y-5">
-          {waiting.length > 0 && <Panel title="Falta confirmar"><EntryList entries={waiting} names={names} today={today} showDate /></Panel>}
+          {waiting.length > 0 && <Panel title="Falta confirmar"><WaitingEntries entries={waiting} names={names} today={today} showDate /></Panel>}
           <Panel mark="confirmar" title="Gastos fixos">{out.length ? <RuleList rules={out} names={names} {...shared} /> : <Empty title="Nenhum gasto fixo" />}</Panel>
           {applied.length > 0 && <Panel title="Investimentos fixos"><RuleList rules={applied} names={names} {...shared} /></Panel>}
           <Panel title="Receitas fixas">{inn.length ? <RuleList rules={inn} names={names} {...shared} /> : <Empty title="Nenhuma receita fixa" action={<NewRule {...shared} look="quiet" label="Adicionar salário" draft={{ kind: "income", description: "Salário" }} />} />}</Panel>

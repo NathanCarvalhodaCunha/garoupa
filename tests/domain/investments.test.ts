@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { addDays } from "@/domain/dates";
+import { addDays, addMonths, dayOf, firstDay, monthOf, shiftMonth, type IsoDate } from "@/domain/dates";
 import { businessDaysBetween } from "@/domain/holidays";
-import { annualRate, compareCashAndInstallments, growthFactor, incomeTaxRate, iofRate, simulateGrowth, usualDeposit, valuePosition, type RateTable } from "@/domain/investments";
+import {
+  annualRate, compareCashAndInstallments, growthFactor, incomeTaxRate, INDEXERS, iofRate, positionsAt, simulateGrowth, usualDeposit, valuePosition,
+  type InvestmentEntry, type RateTable,
+} from "@/domain/investments";
 
 const flat = (from: string, days: number, value: number) =>
   new Map(Array.from({ length: days }, (_, i) => [addDays(from, i), value] as const));
 const rates: RateTable = { cdi: flat("2025-01-01", 900, 0.05), selic: flat("2025-01-01", 900, 0.05) };
 const cdb = { kind: "cdb", indexer: "cdi", rate: 100 } as const;
+/** Sorteio com semente fixa: um caso que falha volta igual. */
+function dice(seed: number) {
+  let state = seed;
+  return (below: number) => (state = (state * 48_271) % 2_147_483_647) % below;
+}
 
 describe("rendimento", () => {
   it("CDI acumula só em dias úteis", () => {
@@ -35,6 +43,26 @@ describe("rendimento", () => {
     expect(growthFactor(terms, "2026-01-10", "2026-02-10", { savings })).toBeCloseTo(1.006, 10);
     expect(growthFactor(terms, "2026-01-31", "2026-02-28", { savings })).toBe(1);
     expect(growthFactor(terms, "2026-01-31", "2026-03-01", { savings })).toBeCloseTo(1.006, 10);
+  });
+
+  it("poupança e IPCA seguem mês a mês, também antes da primeira taxa e depois da última", () => {
+    const roll = dice(7);
+    const savings = new Map(Array.from({ length: 200 }, (_, i) => [addDays("2026-01-10", i), (30 + roll(50)) / 100] as const));
+    const ipca = new Map(Array.from({ length: 7 }, (_, i) => [addMonths("2026-01-01", i), (roll(150) - 30) / 100] as const));
+    const known = (series: Map<IsoDate, number>, date: IsoDate) => [...series].findLast(([day]) => day <= date)?.[1] ?? [...series][0][1];
+    for (let round = 0; round < 300; round++) {
+      const from = addDays("2025-06-01", roll(500));
+      const to = addDays(from, roll(700));
+      let expected = 1;
+      let day = dayOf(from) > 28 ? firstDay(shiftMonth(monthOf(from), 1)) : from;
+      for (; addMonths(day, 1) <= to; day = addMonths(day, 1)) expected *= 1 + known(savings, day) / 100;
+      expect(growthFactor({ kind: "savings", indexer: "savings", rate: 0 }, from, to, { savings })).toBeCloseTo(expected, 10);
+
+      const [start, end] = [firstDay(monthOf(from)), firstDay(monthOf(to))];
+      expected = 1;
+      for (let month = start; month < end; month = addMonths(month, 1)) expected *= 1 + known(ipca, month) / 100;
+      expect(growthFactor({ kind: "treasury", indexer: "ipca", rate: 0 }, start, end, { ipca })).toBeCloseTo(expected, 10);
+    }
   });
 
   it("continua com a última taxa quando faltam dias", () => {
@@ -107,6 +135,19 @@ describe("posição", () => {
     expect(p).toMatchObject({ invested: 500, gross: 500, gain: 0 });
     const all = valuePosition(manual, [{ kind: "deposit", amount: 1000, date: "2025-01-01" }, { kind: "withdrawal", amount: 1000, date: "2025-02-01" }], "2026-01-01", {});
     expect(all).toMatchObject({ invested: 0, gross: 0, net: 0 });
+  });
+
+  it.each(INDEXERS)("%s: a posição em várias datas é a mesma de calcular uma por vez", (indexer) => {
+    const roll = dice(INDEXERS.indexOf(indexer) + 11);
+    const all: RateTable = { ...rates, savings: flat("2025-01-01", 900, 0.6), ipca: new Map([["2025-01-01", 0.4], ["2025-09-01", -0.1], ["2026-03-01", 0.9]]) };
+    for (let round = 0; round < 25; round++) {
+      const entries: InvestmentEntry[] = Array.from({ length: 1 + roll(25) }, () => ({
+        kind: (["deposit", "deposit", "withdrawal", "valuation"] as const)[roll(4)], amount: 1 + roll(500_000), date: addDays("2025-01-01", roll(800)),
+      }));
+      const dates = Array.from({ length: 6 }, (_, i) => addDays("2025-02-01", i * 160 + roll(160)));
+      const terms = { kind: indexer === "savings" ? "savings" : "cdb", indexer, rate: indexer === "cdi" ? 105 : 6.5 } as const;
+      expect(positionsAt(terms, entries, dates, all)).toEqual(dates.map((date) => valuePosition(terms, entries, date, all)));
+    }
   });
 
   it("valor informado substitui o calculado e ignora o futuro", () => {

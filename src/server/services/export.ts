@@ -7,8 +7,8 @@ import type { Ctx } from "../context";
 import { category, goal, goalEntry, investment, investmentEntry, preferences, recurring, recurringSkip, transaction, wallet } from "../db/schema";
 import { BACKUP_FORMAT } from "./restore";
 
-/** Texto que começa com = + - @ vira fórmula ao abrir no Excel. A aspa simples impede. */
-const safe = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
+/** Texto que começa com = + - @ vira fórmula ao abrir no Excel, também nas formas largas do teclado japonês. A aspa simples impede. */
+const safe = (text: string) => (/^[=+\-@＝＋－＠\t\r\n]/.test(text) ? `'${text}` : text);
 const cell = (text: string) => (/[;"\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
 
 const KIND = { income: "Receita", expense: "Gasto", transfer: "Transferência" } as const;

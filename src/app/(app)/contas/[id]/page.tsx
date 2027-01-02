@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ColumnChart } from "@/components/charts/column-chart";
-import { EntryDays } from "@/components/entry/entry-list";
+import { Entries } from "@/components/entry/entries";
 import { ArrowLeftIcon, CaretLeftIcon, CaretRightIcon } from "@/components/icons";
 import { MonthNav } from "@/components/month-nav";
 import { Empty, Meter, Money, PageSkeleton, Panel, WalletBadge } from "@/components/ui/basics";
@@ -79,7 +79,7 @@ async function Account({ wallet, month: param }: { wallet: WalletView; month?: s
           <MonthNav month={month} today={today} path={`/contas/${wallet.id}`} />
           <p className="flex flex-wrap gap-x-5 text-ink-2"><span>Entrou <Money value={into} className="text-ink" /></span><span>Saiu <Money value={out} className="text-ink" /></span></p>
         </div>
-        {entries.length + transfers.length + moves.length === 0 ? <Empty title={`Nada nesta conta em ${monthName(month, today)}`} /> : <EntryDays inWallet entries={entries} transfers={transfers} moves={moves} names={names} today={today} />}
+        {entries.length + transfers.length + moves.length === 0 ? <Empty title={`Nada nesta conta em ${monthName(month, today)}`} /> : <Entries inWallet entries={entries} transfers={transfers} moves={moves} names={names} today={today} />}
       </Panel>
     </>
   );
@@ -133,7 +133,7 @@ async function Card({ wallet, month: param }: { wallet: WalletView; month?: stri
             </div>
             {invoice && invoice.left > 0 && <PayInvoice cardId={wallet.id} amount={invoice.left} month={month} from={payer} />}
           </div>
-          {entries.length + payments.length === 0 ? <Empty title="Nenhuma compra nesta fatura" /> : <EntryDays inWallet entries={entries} transfers={payments} names={names} today={today} />}
+          {entries.length + payments.length === 0 ? <Empty title="Nenhuma compra nesta fatura" /> : <Entries inWallet entries={entries} transfers={payments} names={names} today={today} />}
         </Panel>
         <div className="space-y-5">
           <Panel title="Limite">

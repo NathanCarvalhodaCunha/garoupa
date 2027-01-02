@@ -6,6 +6,7 @@ import {
 import { formatMoney, type Cents } from "../../domain/money";
 import { UserError, type Ctx } from "../context";
 import { goal, investment, investmentEntry, recurring, recurringSkip } from "../db/schema";
+import { withRoom } from "./limits";
 import { loadRates, type RateFetcher } from "./rates";
 import { dropRules } from "./recurring";
 import { getWallet } from "./wallets";
@@ -116,7 +117,7 @@ export async function saveInvestment(ctx: Ctx, id: string | null, input: Investm
     });
     return id;
   }
-  const [row] = await db.insert(investment).values({ ...input, userId }).returning({ id: investment.id });
+  const [row] = await withRoom(ctx, "investment", 1, (tx) => tx.insert(investment).values({ ...input, userId }).returning({ id: investment.id }));
   return row.id;
 }
 
@@ -126,7 +127,7 @@ export async function addInvestmentEntry(
   input: { kind: InvestmentEntryKind; amount: Cents; date: IsoDate; walletId: string | null },
   options: { fetcher?: RateFetcher } = {},
 ): Promise<string> {
-  const { db, userId, today } = ctx;
+  const { userId, today } = ctx;
   if (input.date > today) throw new UserError("A data não pode ser no futuro.", "date");
   if (input.walletId) {
     const from = await getWallet(ctx, input.walletId);
@@ -145,7 +146,7 @@ export async function addInvestmentEntry(
       throw new UserError(`Em ${formatDate(input.date)} o investimento valia ${formatMoney(then)}. Confira a data ou o valor.`, "date");
     }
   }
-  return db.transaction(async (tx) => {
+  return withRoom(ctx, "investmentEntry", 1, async (tx) => {
     // O valor de hoje depende de taxas da internet, então é calculado antes. Aqui só se confere que nada mudou no meio.
     await tx.select({ id: investment.id }).from(investment).where(and(eq(investment.id, investmentId), eq(investment.userId, userId))).for("update");
     const entries = await tx.select({ id: investmentEntry.id }).from(investmentEntry).where(and(eq(investmentEntry.userId, userId), eq(investmentEntry.investmentId, investmentId)));

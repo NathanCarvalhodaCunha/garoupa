@@ -5,7 +5,7 @@ import { occurrencesBetween, type Frequency } from "../../domain/recurrence";
 import type { Method } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { category, goal, goalEntry, investment, investmentEntry, preferences, recurring, transaction, wallet } from "../db/schema";
-import { clearData, getPreferences, isUntouched } from "./preferences";
+import { clearData, getPreferences, isUntouched, takeTurn } from "./preferences";
 
 /** Sorteio com semente fixa: o exemplo é sempre o mesmo. */
 function dice(seed: number) {
@@ -37,8 +37,8 @@ export async function loadSample(ctx: Ctx): Promise<void> {
   const months = monthRange(shiftMonth(thisMonth, -4), 5);
 
   await db.transaction(async (tx) => {
-    // A trava faz um segundo clique esperar, e então ele encontra a conta já usada.
-    await tx.select({ id: preferences.userId }).from(preferences).where(eq(preferences.userId, userId)).for("update");
+    // Um segundo clique espera a vez, e então encontra a conta já usada.
+    await takeTurn(tx, userId);
     if (!(await isUntouched({ db: tx, userId }))) {
       throw new UserError("Você já tem coisas anotadas aqui, e o exemplo tomaria o lugar delas. Para ver o exemplo, use uma conta vazia.");
     }

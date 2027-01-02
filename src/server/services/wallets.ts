@@ -5,6 +5,7 @@ import type { Cents } from "../../domain/money";
 import type { Note, WalletKind } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { investmentEntry, recurring, transaction, wallet } from "../db/schema";
+import { withRoom } from "./limits";
 
 export interface WalletView {
   id: string;
@@ -127,10 +128,8 @@ export async function saveWallet(ctx: Ctx, id: string | null, input: WalletInput
   };
 
   if (!id) {
-    const [row] = await db
-      .insert(wallet)
-      .values({ ...values, userId, kind: input.kind, openingBalance: isCard ? 0 : (input.balance ?? 0) })
-      .returning({ id: wallet.id });
+    const [row] = await withRoom(ctx, "wallet", 1, (tx) =>
+      tx.insert(wallet).values({ ...values, userId, kind: input.kind, openingBalance: isCard ? 0 : (input.balance ?? 0) }).returning({ id: wallet.id }));
     return row.id;
   }
 

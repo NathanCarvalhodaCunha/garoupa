@@ -8,6 +8,7 @@ import { UserError, type Ctx } from "../context";
 import { category, investment, investmentEntry, recurring, recurringSkip, transaction } from "../db/schema";
 import { occurrenceKey } from "../../domain/ledger";
 import { registerDue, settledOccurrences } from "./ledger";
+import { withRoom } from "./limits";
 import { cardOf, getWallet } from "./wallets";
 
 export interface RecurringInput {
@@ -109,18 +110,17 @@ export async function comingDeposits(ctx: Ctx): Promise<Map<string, FixedDeposit
     db.select().from(recurring).where(and(eq(recurring.userId, userId), eq(recurring.kind, "investment"), eq(recurring.paused, false))),
     settledOccurrences(ctx, from, to),
   ]);
-  const found = new Map<string, FixedDeposits>();
+  const found = new Map<string, Omit<FixedDeposits, "coming"> & { days: Map<IsoDate, Cents> }>();
   for (const { id, amount, investmentId, ...rule } of rules) {
-    const coming = occurrencesBetween(rule, from, to).filter((date) => !settled.has(occurrenceKey(id, date))).map((date) => ({ amount, date }));
-    if (coming.length === 0) continue;
-    const others = found.get(investmentId!);
-    found.set(investmentId!, {
-      perMonth: (others?.perMonth ?? 0) + monthlyAmount(amount, rule.frequency),
-      uneven: (others?.uneven ?? false) || !isEveryMonth(rule.frequency),
-      coming: [...(others?.coming ?? []), ...coming].sort((a, b) => a.date.localeCompare(b.date)),
-    });
+    const dates = occurrencesBetween(rule, from, to).filter((date) => !settled.has(occurrenceKey(id, date)));
+    if (dates.length === 0) continue;
+    let place = found.get(investmentId!);
+    if (!place) found.set(investmentId!, (place = { perMonth: 0, uneven: false, days: new Map() }));
+    place.perMonth += monthlyAmount(amount, rule.frequency);
+    place.uneven ||= !isEveryMonth(rule.frequency);
+    for (const date of dates) place.days.set(date, (place.days.get(date) ?? 0) + amount);
   }
-  return found;
+  return new Map([...found].map(([id, { days, ...place }]) => [id, { ...place, coming: [...days.keys()].sort().map((date) => ({ date, amount: days.get(date)! })) }]));
 }
 
 const NEXT: Record<FixedKind, string> = { expense: "do próximo vencimento", income: "do próximo recebimento", investment: "da próxima aplicação" };
@@ -155,10 +155,8 @@ async function validate(ctx: Ctx, input: RecurringInput): Promise<Pick<Recurring
 export async function createRecurring(ctx: Ctx, input: RecurringInput): Promise<string> {
   const checked = await validate(ctx, input);
   const { nextDate, ...values } = input;
-  const [row] = await ctx.db
-    .insert(recurring)
-    .values({ ...values, ...checked, userId: ctx.userId, startDate: nextDate })
-    .returning({ id: recurring.id });
+  const [row] = await withRoom(ctx, "recurring", 1, (tx) =>
+    tx.insert(recurring).values({ ...values, ...checked, userId: ctx.userId, startDate: nextDate }).returning({ id: recurring.id }));
   if (input.autopay) await registerDue(ctx, row.id);
   return row.id;
 }
@@ -191,7 +189,7 @@ export async function setRecurringPaused(ctx: Ctx, id: string, paused: boolean):
     const settled = await settledOccurrences(ctx, rule.startDate, today);
     const missed = occurrencesBetween(rule, rule.startDate, addDays(today, -1)).filter((date) => !settled.has(occurrenceKey(id, date)));
     if (missed.length) {
-      await db.insert(recurringSkip).values(missed.map((occurrenceDate) => ({ userId, recurringId: id, occurrenceDate }))).onConflictDoNothing();
+      await withRoom(ctx, "recurringSkip", missed.length, (tx) => tx.insert(recurringSkip).values(missed.map((occurrenceDate) => ({ userId, recurringId: id, occurrenceDate }))).onConflictDoNothing());
     }
   }
   await db.update(recurring).set({ paused }).where(and(eq(recurring.userId, userId), eq(recurring.id, id)));

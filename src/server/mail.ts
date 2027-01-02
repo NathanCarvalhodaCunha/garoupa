@@ -11,7 +11,13 @@ async function sendMail(message: Message): Promise<void> {
   await transport.sendMail({ from: env().EMAIL_FROM, ...message });
 }
 
-/** Responde primeiro e envia em seguida. Se o envio falhar, o motivo fica no registro do servidor. */
-export function sendMailLater(message: Message): void {
-  after(() => sendMail(message).catch((error) => console.error("O e-mail não foi enviado:", error)));
+/** O motivo da falha sem o endereço de ninguém: o servidor de e-mail costuma repetir para quem era a carta. */
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/[^\s<>"',;:()]+@[^\s<>"',;:()]+/g, "(e-mail)");
+
+/**
+ * Responde primeiro e envia em seguida. `check` roda já fora da resposta e, se lançar um erro, a carta não sai.
+ * O motivo de não ter saído fica no registro do servidor.
+ */
+export function sendMailLater(message: Message, check: () => Promise<void>): void {
+  after(() => check().then(() => sendMail(message)).catch((error) => console.error("O e-mail não foi enviado:", reasonOf(error))));
 }

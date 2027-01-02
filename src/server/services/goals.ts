@@ -6,6 +6,7 @@ import type { Note } from "../../domain/types";
 import { UserError, type Ctx } from "../context";
 import { goal, goalEntry, investment } from "../db/schema";
 import { listInvestments } from "./investments";
+import { withRoom } from "./limits";
 import { comingDeposits } from "./recurring";
 
 export interface GoalView {
@@ -75,7 +76,7 @@ export async function saveGoal({ db, userId }: Ctx, id: string | null, input: Go
     if (!updated.length) throw new UserError("Essa meta não existe mais.");
     return id;
   }
-  const [row] = await db.insert(goal).values({ ...input, userId }).returning({ id: goal.id });
+  const [row] = await withRoom({ db, userId }, "goal", 1, (tx) => tx.insert(goal).values({ ...input, userId }).returning({ id: goal.id }));
   return row.id;
 }
 
@@ -85,7 +86,7 @@ export async function deleteGoal({ db, userId }: Ctx, id: string): Promise<void>
 
 /** Guarda (positivo) ou retira (negativo) dinheiro da meta. */
 export async function addGoalEntry({ db, userId }: Ctx, goalId: string, amount: Cents, date: IsoDate): Promise<string> {
-  return db.transaction(async (tx) => {
+  return withRoom({ db, userId }, "goalEntry", 1, async (tx) => {
     // A trava faz duas retiradas ao mesmo tempo passarem uma por vez, cada uma vendo o saldo certo.
     const [target] = await tx.select({ investmentId: goal.investmentId }).from(goal).where(and(eq(goal.id, goalId), eq(goal.userId, userId))).for("update");
     if (!target) throw new UserError("Essa meta não existe mais.");

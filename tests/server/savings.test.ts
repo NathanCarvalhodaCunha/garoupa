@@ -135,11 +135,31 @@ describe("taxas do Banco Central", () => {
   it("sem internet, a tela continua funcionando, avisa e registra o motivo", async () => {
     const db = await testDb();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await loadRates(db, { savings: "2026-12-01" }, "2026-12-20", offline);
-    expect(result.updated).toBe(false);
-    expect(await currentCdi(db, "2026-12-20", offline)).toBeGreaterThan(5);
-    // Uma vez só: durante o minuto de espera, a segunda consulta nem tenta.
+    const down = vi.fn(offline);
+    const ask = () => loadRates(db, { savings: "2026-12-01" }, "2026-12-20", down);
+    expect((await ask()).updated).toBe(false);
+    expect((await ask()).updated).toBe(false);
+    // Uma vez só: durante o minuto de espera, o mesmo pedido nem tenta.
+    expect(down).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Banco Central"), expect.any(Error));
+    expect(await currentCdi(db, "2026-12-20", down)).toBeGreaterThan(5);
+    log.mockRestore();
+  });
+
+  it("o pedido de uma pessoa que falha não para as taxas das outras", async () => {
+    const db = await testDb();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetcher: RateFetcher = async (_, from) => {
+      if (from < "2000-01-01") throw new Error("demorou demais");
+      return [{ date: "2026-12-01", value: 0.05 }];
+    };
+    const [old, recent] = [{ selic: "1990-01-01" }, { selic: "2026-11-01" }];
+    expect((await loadRates(db, old, "2026-12-20", fetcher)).updated).toBe(false);
+    expect((await loadRates(db, recent, "2026-12-20", fetcher)).updated).toBe(true);
+    // As duas séries juntas: uma espera, e a tela avisa, mas a outra foi buscada.
+    const both = await loadRates(db, { ...old, ipca: "2026-11-01" }, "2026-12-20", fetcher);
+    expect(both.updated).toBe(false);
+    expect(both.rates.ipca!.size).toBe(1);
     log.mockRestore();
   });
 });

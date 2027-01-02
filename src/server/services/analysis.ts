@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, lte, or, sql } from "drizzle-orm";
 import { runningBalance } from "../../domain/analysis";
 import { lastDay, minDate, type MonthKey } from "../../domain/dates";
-import { valuePosition } from "../../domain/investments";
+import { positionsAt } from "../../domain/investments";
 import { sum, type Cents } from "../../domain/money";
 import type { Ctx } from "../context";
 import { investmentEntry, wallet } from "../db/schema";
@@ -44,12 +44,7 @@ export async function netWorthHistory(ctx: Ctx, months: readonly MonthKey[]): Pr
   const perMonth = new Map<MonthKey, Cents>();
   for (const row of [...flows, ...moved]) perMonth.set(row.month, (perMonth.get(row.month) ?? 0) + Number(row.total));
   const cash = runningBalance(Number(opening.total), perMonth, months);
-  return months.map((key, i) => {
-    const end = minDate(lastDay(key), today);
-    return {
-      month: key,
-      cash: cash[i],
-      invested: sum(positions.map((p) => valuePosition(p, p.entries.filter((e) => e.date <= end), end, rates).net)),
-    };
-  });
+  const ends = months.map((key) => minDate(lastDay(key), today));
+  const invested = positions.map((p) => positionsAt(p, p.entries, ends, rates));
+  return months.map((key, i) => ({ month: key, cash: cash[i], invested: sum(invested.map((at) => at[i].net)) }));
 }

@@ -1,5 +1,8 @@
-import { eq } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { eq, getTableName, is, sql } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
+import { causeOf } from "@/server/db/errors";
 import * as schema from "@/server/db/schema";
 import { saveInvestment } from "@/server/services/investments";
 import { getPreferences, resetData } from "@/server/services/preferences";
@@ -23,6 +26,42 @@ describe("cada linha é de uma pessoa só", () => {
     await expect(db.insert(schema.recurring).values({ ...rule, userId: beto.ctx.userId, walletId: beto.checking, kind: "investment", investmentId })).rejects.toThrow();
     await expect(db.insert(schema.recurring).values({ ...rule, userId: ana.ctx.userId, walletId: ana.checking, kind: "investment" })).rejects.toThrow();
     await expect(db.insert(schema.recurring).values({ ...rule, userId: ana.ctx.userId, walletId: ana.checking, kind: "expense", investmentId })).rejects.toThrow();
+  });
+});
+
+describe("quem chega ao banco por outra porta", () => {
+  const tables = (Object.values(schema) as unknown[]).filter((t): t is PgTable => is(t, PgTable));
+
+  it("toda tabela nasce trancada por linha, no código e no banco", async () => {
+    const db = await testDb();
+    const found = await db
+      .select({ name: sql<string>`c.relname`, locked: sql<boolean>`c.relrowsecurity` })
+      .from(sql`pg_class c join pg_namespace n on n.oid = c.relnamespace`)
+      .where(sql`n.nspname = 'public' and c.relkind in ('r', 'p')`);
+    expect(found.filter((table) => !table.locked)).toEqual([]);
+    expect(found.map((table) => table.name).sort()).toEqual(tables.map(getTableName).sort());
+  });
+
+  it("não lê nem grava nenhuma linha, mesmo com permissão em todas as tabelas", async () => {
+    const p = await newPerson();
+    await loadSample(p.ctx);
+    const db = await testDb();
+    const role = sql.identifier(`visita_${randomBytes(6).toString("hex")}`);
+    const seen: Record<string, number> = {};
+    // O papel nasce e some aqui dentro: a gravação recusada, no fim, desfaz a transação inteira.
+    const visit = db.transaction(async (tx) => {
+      await tx.execute(sql`create role ${role}`);
+      await tx.execute(sql`grant usage on schema public to ${role}`);
+      await tx.execute(sql`grant all on all tables in schema public to ${role}`);
+      expect(await tx.$count(schema.transaction)).toBeGreaterThan(0);
+      await tx.execute(sql`set local role ${role}`);
+      for (const table of tables) seen[getTableName(table)] = await tx.$count(table);
+      expect((await tx.update(schema.wallet).set({ name: "Invadida" }).returning()).length).toBe(0);
+      await tx.insert(schema.user).values({ id: "visita", name: "Visita", email: "visita@exemplo.com" });
+    });
+    const refused = await visit.then(() => null, causeOf);
+    expect(String(refused)).toMatch(/row-level security/);
+    expect(seen).toEqual(Object.fromEntries(tables.map((table) => [getTableName(table), 0])));
   });
 });
 

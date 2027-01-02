@@ -20,10 +20,9 @@ beforeEach(async () => {
 /** Navegador de mentira: guarda os cookies e manda o cabeçalho de origem. */
 function browser(origin = `http://${HOST}`) {
   const jar = new Map<string, string>();
-  const address = `10.0.${ip}.1`;
   return {
     jar,
-    async call(path: string, body?: unknown, method = body === undefined ? "GET" : "POST") {
+    async call(path: string, body?: unknown, method = body === undefined ? "GET" : "POST", address = `10.0.${ip}.1`) {
       const response = await auth.handler(
         new Request(`http://${HOST}/api/auth${path}`, {
           method,
@@ -92,6 +91,15 @@ describe("cadastro e login", () => {
     expect((await b.call("/sign-up/email", { name: "Lia", email: "novo@exemplo.com", password: "curta" })).body.code).toBe("WEAK_PASSWORD");
     expect((await b.call("/sign-up/email", { name: "   ", email: "novo@exemplo.com", password: PASSWORD })).body.code).toBe("INVALID_NAME");
     expect((await b.call("/sign-up/email", { name: "Lia", email, password: PASSWORD })).body.code).toMatch(/USER_ALREADY_EXISTS/);
+    expect((await b.call("/sign-up/email", { name: "Lia", email: `${"a".repeat(243)}@exemplo.com`, password: PASSWORD })).body.code).toBe("INVALID_EMAIL");
+  });
+
+  it("o nome não esconde nem inverte nada, e continua aceitando emoji", async () => {
+    const { b } = await signUp();
+    const renamed = async (name: string) => [(await b.call("/update-user", { name })).body.code, (await b.call("/get-session")).body.user.name];
+    expect(await renamed("Lia\u202e\u0000 So\u200buza")).toEqual([undefined, "Lia Souza"]);
+    expect(await renamed("👩\u200d👧 Lia")).toEqual([undefined, "👩\u200d👧 Lia"]);
+    for (const blank of ["\u200b\u200b\u200b", "\u200d\u200d\u200d", "a\u2060\u2060"]) expect((await renamed(blank))[0]).toBe("INVALID_NAME");
   });
 
   it("recusa pedidos vindos de outro site", async () => {
@@ -122,6 +130,24 @@ describe("proteção contra adivinhar a senha", () => {
     expect(await allowLogin(db, "alvo@exemplo.com", at(14))).toBe(false);
     expect(await allowLogin(db, "outra@exemplo.com", at(14))).toBe(true);
     expect(await allowLogin(db, "alvo@exemplo.com", at(16))).toBe(true);
+  });
+
+  it("num aparelho aberto, as telas que pedem a senha de novo também têm limite, e ele não prende os outros aparelhos", async () => {
+    const { b: stolen, email } = await signUp();
+    const mine = browser();
+    await mine.call("/sign-in/email", { email, password: PASSWORD });
+    const next = { newPassword: "baleia na serra" };
+    const guesses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) =>
+        i % 2
+          ? stolen.call("/delete-user", { password: `chute ${i}` }, "POST", `10.9.${i}.1`)
+          : stolen.call("/change-password", { ...next, currentPassword: `chute ${i}` }, "POST", `10.9.${i}.1`),
+      ),
+    );
+    expect(guesses.filter((g) => g.body.code === "INVALID_PASSWORD")).toHaveLength(20);
+    expect(guesses.filter((g) => g.status === 429 && g.body.code === "TOO_MANY_ATTEMPTS")).toHaveLength(10);
+    expect((await stolen.call("/change-password", { ...next, currentPassword: PASSWORD }, "POST", "10.9.99.1")).status).toBe(429);
+    expect((await mine.call("/change-password", { ...next, currentPassword: PASSWORD })).status).toBe(200);
   });
 });
 
@@ -155,6 +181,24 @@ describe("a pessoa cuida da própria conta", () => {
     expect((await browser().call("/reset-password", { token, newPassword: "outra frase qualquer" })).status).toBe(400);
     expect(await resetTokenWorks(auth, token)).toBe(false);
     expect((await browser().call("/sign-in/email", { email, password: next })).status).toBe(200);
+  });
+
+  it("trocada a senha, nenhum link pedido antes continua valendo", async () => {
+    const { b, email } = await signUp();
+    const other = (await createResetToken(auth, (await signUp()).email))!;
+    const links = async () => [(await createResetToken(auth, email))!, (await createResetToken(auth, email))!];
+    const working = (tokens: string[]) => Promise.all(tokens.map((token) => resetTokenWorks(auth, token)));
+
+    const before = await links();
+    expect((await b.call("/change-password", { currentPassword: "não é essa aqui", newPassword: "baleia na serra" })).status).toBe(400);
+    expect(await working(before)).toEqual([true, true]);
+    expect((await b.call("/change-password", { currentPassword: PASSWORD, newPassword: "baleia na serra", revokeOtherSessions: true })).status).toBe(200);
+    expect(await working(before)).toEqual([false, false]);
+
+    const after = await links();
+    expect((await b.call("/reset-password", { token: after[0], newPassword: "lagosta de bicicleta" })).status).toBe(200);
+    expect(await working(after)).toEqual([false, false]);
+    expect(await resetTokenWorks(auth, other)).toBe(true);
   });
 
   it("um link de nova senha inventado ou vencido não abre o formulário", async () => {
@@ -198,7 +242,10 @@ describe("a pessoa cuida da própria conta", () => {
 
   it("excluir a conta pede a senha e apaga tudo", async () => {
     const { b, id } = await signUp();
-    expect((await b.call("/delete-user", { password: "não é essa aqui" })).status).toBe(400);
+    for (const [i, body] of [{}, { password: "" }, { password: null }, { callbackURL: "/" }, { token: "inventado" }, { password: "não é essa aqui" }].entries()) {
+      const refused = await b.call("/delete-user", body, "POST", `10.8.${i}.1`);
+      expect([refused.status, refused.body.code], JSON.stringify(body)).toEqual([400, "INVALID_PASSWORD"]);
+    }
     expect((await b.call("/delete-user", { password: PASSWORD })).status).toBe(200);
     const db = await testDb();
     expect(await db.select().from(schema.user).where(eq(schema.user.id, id))).toEqual([]);

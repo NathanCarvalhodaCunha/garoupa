@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { EntryDays } from "@/components/entry/entry-list";
+import { Entries, MOST_ROWS } from "@/components/entry/entries";
 import { Filters, type FilterValues } from "@/components/entry/filters";
 import { SettleAll } from "@/components/entry/settle-all";
 import { MonthNav } from "@/components/month-nav";
@@ -52,7 +52,7 @@ async function Content({ searchParams }: Pick<PageProps<"/transacoes">, "searchP
   const expense = tally(entries, "expense").total;
   const invested = tally(entries, "investment").total;
   const count = entries.length + transfers.length;
-  const late = backlog ? entries.filter((e) => e.date <= today).map((e) => e.key) : [];
+  const late = backlog ? entries.slice(0, MOST_ROWS).filter((e) => e.date <= today).map((e) => e.key) : [];
   const filtered = Boolean(busca || tipo || categoria || conta || values.situacao);
 
   return (
@@ -74,7 +74,7 @@ async function Content({ searchParams }: Pick<PageProps<"/transacoes">, "searchP
               {expense > 0 && income > 0 && <span>Diferença <Money value={income - expense} sign className="text-ink" /></span>}
               {late.length > 1 && <span className="ml-auto"><SettleAll keys={late} /></span>}
             </div>
-            <EntryDays entries={entries} transfers={transfers} names={names} today={today} oldestFirst={backlog} />
+            <Entries entries={entries} transfers={transfers} names={names} today={today} oldestFirst={backlog} />
           </div>
         )}
       </Filters>

@@ -1,5 +1,6 @@
-import { addMonths, diffDays, type IsoDate } from "../dates";
+import { addDays, addMonths, type IsoDate } from "../dates";
 import type { InvoicePeriod } from "../cards";
+import { groupBy } from "../group";
 import type { Cents } from "../money";
 import { normalize } from "../text";
 import type { EntryKind } from "../types";
@@ -32,48 +33,56 @@ export type RowMatch =
   | { state: "similar"; description: string; date: IsoDate }
   | { state: "fixed"; description: string; date: IsoDate; recurringId: string };
 
-const words = (text: string) => normalize(text).split(/[^a-z0-9]+/).filter((word) => word.length >= 4);
-const shareWord = (a: string, b: string) => {
-  const other = words(b);
-  return words(a).some((word) => other.some((o) => o.startsWith(word) || word.startsWith(o)));
-};
-
-/** Tira de `pool` o melhor candidato, para que cada um só explique uma linha. */
-function take<T>(pool: Set<T>, score: (item: T) => number | null): T | null {
-  let best: { item: T; score: number } | null = null;
-  for (const item of pool) {
-    const value = score(item);
-    if (value !== null && (!best || value < best.score)) best = { item, score: value };
-  }
-  if (best) pool.delete(best.item);
-  return best?.item ?? null;
+/** As palavras de 4 letras ou mais e todos os começos delas. */
+function vocabulary(text: string) {
+  const words = normalize(text).split(/[^a-z0-9]+/).filter((word) => word.length >= 4);
+  return { words, starts: new Set(words.flatMap((word) => Array.from({ length: word.length - 3 }, (_, i) => word.slice(0, i + 4)))) };
 }
+type Vocabulary = ReturnType<typeof vocabulary>;
+/** Alguma palavra de um é o começo de alguma do outro, como "energ" e "energia". */
+const shareWord = (a: Vocabulary, b: Vocabulary) => a.words.some((word) => b.starts.has(word)) || b.words.some((word) => a.starts.has(word));
 
-/** Compara o extrato com o que já existe. A ordem do resultado é a das linhas. */
+/**
+ * Compara o extrato com o que já existe. A ordem do resultado é a das linhas. Cada linha olha só os dias
+ * perto dela, e cada lançamento ou fixo explica uma linha só.
+ */
 export function matchRows(rows: readonly ImportedRow[], known: readonly Known[], expected: readonly Expected[]): RowMatch[] {
-  const free = new Set(known);
-  const due = new Set(expected);
-  const result: Array<RowMatch | null> = rows.map((row) => (take(free, (k) => (k.importKey === row.key ? 0 : null)) ? { state: "imported" } : null));
+  const keyed = groupBy(known, (k) => k.importKey);
+  const imported = rows.map((row) => keyed.get(row.key)?.shift());
+  const result: Array<RowMatch | null> = imported.map((found) => (found ? { state: "imported" } : null));
+
+  const used = new Set(imported);
+  const twins = groupBy(known.filter((k) => !used.has(k)), (k) => `${k.effect} ${k.date}`);
   rows.forEach((row, i) => {
     if (result[i]) return;
-    const twin = take(free, (k) => {
-      const days = Math.abs(diffDays(k.date, row.date));
-      return k.effect === row.amount && days <= 3 ? days : null;
-    });
+    const take = (days: number) => twins.get(`${row.amount} ${addDays(row.date, days)}`)?.shift();
+    const twin = take(0) ?? take(-1) ?? take(1) ?? take(-2) ?? take(2) ?? take(-3) ?? take(3);
     if (twin) result[i] = { state: "similar", description: twin.description, date: twin.date };
   });
+
+  const due = groupBy(expected, (d) => d.date);
+  const names = new Map([...new Set(expected.map((d) => d.description))].map((name) => [name, vocabulary(name)]));
   rows.forEach((row, i) => {
     if (result[i]) return;
     const kind = row.amount < 0 ? "expense" : "income";
     const amount = Math.abs(row.amount);
-    const rule = take(due, (d) => {
-      const days = Math.abs(diffDays(d.date, row.date));
-      if (d.kind !== kind || days > 10) return null;
-      const gap = Math.abs(d.amount - amount) / d.amount;
-      const named = shareWord(d.description, row.description);
-      // Mesmo nome aceita conta que varia, como a luz; sem o nome, só o valor exato e perto da data.
-      return (named && gap <= 0.5) || (gap === 0 && days <= 4) ? days + gap * 10 - (named ? 20 : 0) : null;
-    });
+    const text = vocabulary(row.description);
+    const sharing = new Set([...names].filter(([, name]) => shareWord(name, text)).map(([name]) => name));
+    let best: { rule: Expected; score: number } | null = null;
+    for (let away = 10; away >= -10; away--) {
+      const days = Math.abs(away);
+      for (const rule of due.get(addDays(row.date, away)) ?? []) {
+        if (rule.kind !== kind) continue;
+        const gap = Math.abs(rule.amount - amount) / rule.amount;
+        const named = sharing.has(rule.description);
+        // Mesmo nome aceita conta que varia, como a luz; sem o nome, só o valor exato e perto da data.
+        if (!(named && gap <= 0.5) && !(gap === 0 && days <= 4)) continue;
+        const score = days + gap * 10 - (named ? 20 : 0);
+        if (!best || score < best.score) best = { rule, score };
+      }
+    }
+    const rule = best?.rule;
+    if (rule) due.set(rule.date, due.get(rule.date)!.filter((other) => other !== rule));
     result[i] = rule ? { state: "fixed", description: rule.description, date: rule.date, recurringId: rule.recurringId } : { state: "new" };
   });
   return result as RowMatch[];

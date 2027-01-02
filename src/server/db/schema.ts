@@ -1,11 +1,17 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, pgTable, primaryKey, smallint, text,
+  bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, pgTable as openTable, primaryKey, smallint, text,
   timestamp, unique, uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { INDEXERS, INVESTMENT_KINDS } from "../../domain/investments";
 import { FREQUENCIES } from "../../domain/recurrence";
 import { FIXED_KINDS, METHODS, NOTES, WALLET_KINDS } from "../../domain/types";
+
+/**
+ * Toda tabela nasce trancada por linha. Como nenhuma regra de acesso é escrita, só o dono do banco, que é o Garoupa,
+ * lê e grava. Outro papel que ganhe acesso às tabelas, como o da API de dados do Neon, não enxerga linha nenhuma.
+ */
+const pgTable = ((...table: Parameters<typeof openTable>) => openTable(...table).enableRLS()) as typeof openTable;
 
 /** Dinheiro no banco também é inteiro, em centavos. */
 const cents = (name: string) => bigint(name, { mode: "number" });
