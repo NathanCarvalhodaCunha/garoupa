@@ -148,11 +148,11 @@ export async function addInvestmentEntry(
   return db.transaction(async (tx) => {
     // O valor de hoje depende de taxas da internet, então é calculado antes. Aqui só se confere que nada mudou no meio.
     await tx.select({ id: investment.id }).from(investment).where(and(eq(investment.id, investmentId), eq(investment.userId, userId))).for("update");
-    const entries = await tx.select({ id: investmentEntry.id }).from(investmentEntry).where(eq(investmentEntry.investmentId, investmentId));
+    const entries = await tx.select({ id: investmentEntry.id }).from(investmentEntry).where(and(eq(investmentEntry.userId, userId), eq(investmentEntry.investmentId, investmentId)));
     if (entries.length !== current.entries.length) throw new UserError("Esse investimento acabou de mudar em outra janela. Confira o valor e tente de novo.");
     const [row] = await tx
       .insert(investmentEntry)
-      .values({ userId, investmentId, ...input, walletId: input.kind === "valuation" ? null : input.walletId })
+      .values({ ...input, userId, investmentId, walletId: input.kind === "valuation" ? null : input.walletId })
       .returning({ id: investmentEntry.id });
     return row.id;
   });

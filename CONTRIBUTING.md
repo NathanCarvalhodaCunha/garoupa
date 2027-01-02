@@ -37,7 +37,8 @@ Se um extrato do seu banco não for lido, abra uma issue com um exemplo. **Troqu
 
 - Dinheiro é sempre um número inteiro de centavos. Datas são texto, no formato `AAAA-MM-DD`.
 - `src/domain` não importa nada do banco nem da interface.
-- Toda consulta passa por um serviço que recebe o `Ctx` e filtra por `userId`. Dado de uma pessoa nunca aparece para outra.
+- Toda consulta passa por um serviço que recebe o `Ctx` e filtra por `userId`. Dado de uma pessoa nunca aparece para outra. Os testes falham se um comando esquece esse filtro.
+- Criou uma ação do servidor? Escreva o ataque dela em `tests/server/idor.test.ts`, com o identificador de outra pessoa. Sem ele, os testes falham.
 - O que chega do navegador é validado com Zod antes de chegar ao serviço.
 - Nomes no código em inglês. Telas, endereços e comentários em português.
 - Mudou `src/server/db/schema.ts`? Rode `npm run db:generate` e envie junto o arquivo criado em `drizzle/`.

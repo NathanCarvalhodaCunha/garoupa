@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { buildInstallments, invoiceMonthFor } from "../../domain/cards";
 import { addDays, firstDay, isIsoDate, minDate, monthOf, shiftMonth, type IsoDate, type MonthKey } from "../../domain/dates";
@@ -140,12 +141,18 @@ export async function deleteTransaction(ctx: Ctx, id: string, scope: DeleteScope
   });
 }
 
+/**
+ * O navegador não escolhe identificador. O da linha que volta sai do antigo e de quem a devolve: nunca
+ * bate no de outra pessoa, e um segundo clique em "Desfazer" cai no mesmo e não duplica.
+ */
+const restoredId = (userId: string, id: string) => createHash("sha256").update(`${userId}:${id}`).digest("hex").slice(0, 32);
+
 export async function restoreTransactions(ctx: Ctx, rows: TransactionSnapshot[]): Promise<void> {
   const { db, userId } = ctx;
   if (rows.length === 0) return;
   await db.transaction(async (tx) => {
     // O dono vem da sessão, nunca do que o navegador mandou de volta.
-    await tx.insert(transaction).values(rows.map((row) => ({ ...row, userId, createdAt: new Date(row.createdAt) }))).onConflictDoNothing();
+    await tx.insert(transaction).values(rows.map((row) => ({ ...row, id: restoredId(userId, row.id), userId, createdAt: new Date(row.createdAt) }))).onConflictDoNothing();
     for (const row of rows) {
       if (!row.recurringId || !row.occurrenceDate) continue;
       await tx

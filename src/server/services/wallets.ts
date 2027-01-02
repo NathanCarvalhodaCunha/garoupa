@@ -55,7 +55,7 @@ export async function listWallets(ctx: Ctx, options: { archived?: boolean } = {}
           else ${moves.amount} end)`.as("flow_total"),
       })
       .from(moves)
-      .innerJoin(wallet, or(eq(wallet.id, moves.walletId), eq(wallet.id, moves.toWalletId)))
+      .innerJoin(wallet, and(eq(wallet.userId, userId), or(eq(wallet.id, moves.walletId), eq(wallet.id, moves.toWalletId))))
       .where(and(lte(moves.bookedOn, today), or(eq(moves.paid, true), eq(moves.onCard, true))))
       .groupBy(wallet.id),
   );

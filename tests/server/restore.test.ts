@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { transaction } from "@/server/db/schema";
 import { exportCsv, exportJson } from "@/server/services/export";
@@ -35,7 +35,7 @@ async function busyPerson() {
   const [checking, cash] = await listWallets(p.ctx);
   await createTransaction(p.ctx, p.entry(checking.id, { description: "Presente: \"café\" & 100% de açúcar", notes: "linha 1\nlinha 2" }));
   const imported = await createTransaction(p.ctx, p.entry(checking.id, { description: "Veio do banco" }));
-  await p.ctx.db.update(transaction).set({ importKey: "2026-12-20|10000|VEIO DO BANCO" }).where(eq(transaction.id, imported[0]));
+  await p.ctx.db.update(transaction).set({ importKey: "2026-12-20|10000|VEIO DO BANCO" }).where(and(eq(transaction.userId, p.ctx.userId), eq(transaction.id, imported[0])));
   await saveTransfer(p.ctx, null, { fromWalletId: checking.id, toWalletId: cash.id, amount: 1_000, date: "2026-12-19", description: null, invoiceMonth: null });
   await removeWallet(p.ctx, cash.id);
   await updatePreferences(p.ctx, { monthlyLimit: 410_000, note: "arara" });

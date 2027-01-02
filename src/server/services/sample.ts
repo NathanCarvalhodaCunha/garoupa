@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { buildInstallments, invoiceMonthFor, invoicePeriod } from "../../domain/cards";
 import { addDays, addMonths, dateIn, dayOf, lastDay, monthOf, monthRange, shiftMonth, type IsoDate } from "../../domain/dates";
 import { occurrencesBetween, type Frequency } from "../../domain/recurrence";
@@ -45,8 +45,8 @@ export async function loadSample(ctx: Ctx): Promise<void> {
     await clearData(tx, userId);
     const categories = new Map((await tx.select().from(category).where(eq(category.userId, userId))).map((c) => [c.slug!, c.id]));
     const [checking, cash] = await tx.select().from(wallet).where(eq(wallet.userId, userId)).orderBy(wallet.createdAt);
-    await tx.update(wallet).set({ openingBalance: 231_840 }).where(eq(wallet.id, checking.id));
-    await tx.update(wallet).set({ openingBalance: 42_000 }).where(eq(wallet.id, cash.id));
+    await tx.update(wallet).set({ openingBalance: 231_840 }).where(and(eq(wallet.userId, userId), eq(wallet.id, checking.id)));
+    await tx.update(wallet).set({ openingBalance: 42_000 }).where(and(eq(wallet.userId, userId), eq(wallet.id, cash.id)));
     const cycle = { closingDay: 27, dueDay: 5 };
     const [card] = await tx
       .insert(wallet)
@@ -176,7 +176,7 @@ export async function loadSample(ctx: Ctx): Promise<void> {
     );
 
     for (const [slug, budget] of [["mercado", 90_000], ["restaurante", 45_000], ["transporte", 30_000], ["lazer", 20_000]] as const) {
-      await tx.update(category).set({ budget }).where(eq(category.id, categories.get(slug)!));
+      await tx.update(category).set({ budget }).where(and(eq(category.userId, userId), eq(category.id, categories.get(slug)!)));
     }
     await tx.update(preferences).set({ sample: true, onboarded: true }).where(eq(preferences.userId, userId));
   });

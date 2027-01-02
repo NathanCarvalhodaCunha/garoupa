@@ -123,6 +123,9 @@ describe("edição e exclusão", () => {
     // O navegador devolve as datas como texto; a restauração precisa aceitar.
     await restoreTransactions(p.ctx, JSON.parse(JSON.stringify(removed)));
     expect(await p.balance(card)).toBe(-60_000);
+    // Um segundo clique em "Desfazer" não duplica.
+    await restoreTransactions(p.ctx, JSON.parse(JSON.stringify(removed)));
+    expect(await p.balance(card)).toBe(-60_000);
   });
 
   it("pagar adiantado registra o dia de hoje", async () => {

@@ -91,7 +91,7 @@ export async function addGoalEntry({ db, userId }: Ctx, goalId: string, amount: 
     if (!target) throw new UserError("Essa meta não existe mais.");
     if (target.investmentId) throw new UserError("Essa meta acompanha um investimento. Registre o aporte nele.");
     if (amount < 0) {
-      const saved = sum((await tx.select({ amount: goalEntry.amount }).from(goalEntry).where(eq(goalEntry.goalId, goalId))).map((e) => e.amount));
+      const saved = sum((await tx.select({ amount: goalEntry.amount }).from(goalEntry).where(and(eq(goalEntry.userId, userId), eq(goalEntry.goalId, goalId)))).map((e) => e.amount));
       if (saved + amount < 0) throw new UserError(`Dá para retirar no máximo ${formatMoney(saved)}.`, "amount");
     }
     const [row] = await tx.insert(goalEntry).values({ userId, goalId, amount, date }).returning({ id: goalEntry.id });
